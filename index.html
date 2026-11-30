@@ -275,6 +275,7 @@
           <button class="btn btn-sm" onclick="changeDay(1)">▶</button>
         </div>
         <button class="btn btn-sm" onclick="goToday()">Hoy</button>
+        <input type="date" id="nav-picker" title="Ir a una fecha" onchange="goDate(this.value)" style="width:auto;padding:4px 8px;font-size:12px;color-scheme:dark;cursor:pointer">
         <span id="board-count" style="font-size:12px;color:var(--text3);margin-left:4px"></span>
         <button class="btn btn-sm btn-ghost" style="margin-left:auto" onclick="loadData();renderBoard()">↻ Actualizar</button>
       </div>
@@ -665,7 +666,7 @@ function showApp() {
   viewDate = today();
   document.getElementById('f-fecha').value = viewDate;
   document.getElementById('f-sup').value = currentUser;
-  document.getElementById('nav-date').textContent = fmtDate(viewDate) + ' · hoy';
+  setNavLabel();
   loadEquipos().then(loadActores);
   loadData();
   loadFotos();
@@ -708,13 +709,28 @@ function changeDay(d) {
   const dt = new Date(viewDate + 'T12:00:00');
   dt.setDate(dt.getDate() + d);
   viewDate = toISO(dt);
-  const isToday = viewDate === today();
-  document.getElementById('nav-date').textContent = fmtDate(viewDate) + (isToday ? ' · hoy' : '');
+  setNavLabel();
   renderBoard();
 }
+function setNavLabel() {
+  document.getElementById('nav-date').textContent = fmtDate(viewDate) + (viewDate === today() ? ' · hoy' : '');
+  const pk = document.getElementById('nav-picker');
+  if (pk) { pk.value = viewDate; pk.max = today(); }
+}
+function goDate(v) {
+  if (!v) return;
+  viewDate = v;
+  setNavLabel();
+  renderBoard();
+}
+// Clic en la fecha del tablero → abre el calendario
+document.addEventListener('DOMContentLoaded', () => {
+  const lbl = document.getElementById('nav-date');
+  if (lbl) { lbl.style.cursor = 'pointer'; lbl.title = 'Elegir fecha'; lbl.addEventListener('click', () => { const pk = document.getElementById('nav-picker'); try { pk.showPicker(); } catch(e) { pk.focus(); } }); }
+});
 function goToday() {
   viewDate = today();
-  document.getElementById('nav-date').textContent = fmtDate(viewDate) + ' · hoy';
+  setNavLabel();
   renderBoard();
 }
 
