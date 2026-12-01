@@ -2054,9 +2054,10 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .land .two{gap:2mm}
 .land table.kv{font-size:8pt}
 .land .bha{font-size:6.8pt}
-.land .iadc{grid-template-columns:repeat(4,1fr);gap:1.4mm}
-.land .iadc .v{height:7mm;font-size:12pt}
-.land .nov{flex:none;max-height:62mm;overflow:hidden}
+.land .iadc{grid-template-columns:repeat(8,1fr);gap:1.2mm}
+.land .iadc .h{font-size:5.8pt;letter-spacing:0;padding:.9mm .3mm}
+.land .iadc .v{height:6.5mm;font-size:11pt}
+.land .nov{flex:1;min-height:0;overflow:hidden}
 .land table.kv td:first-child{width:auto;white-space:nowrap;padding-right:2.5mm}
 .land .timeline{font-size:7.5pt}
 .land .timeline .r{grid-template-columns:12mm 13mm 1fr;gap:2mm}
@@ -2077,9 +2078,9 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 ${land ? `<div class="cuerpo"><div class="col">
   <div class="kpis">
     <div class="kpi"><div class="n">${c.avance !== null ? fmtNum(c.avance) : '–'}<span class="u">m</span></div><div class="l">Avance${c.ini !== null && c.out !== null ? ` · ${fmtNum(c.ini)} → ${fmtNum(c.out)} m` : ''}</div></div>
+    <div class="kpi"><div class="n">${c.dias}<span class="u">día${c.dias !== 1 ? 's' : ''}</span></div><div class="l">En el pozo (1.er a último registro)</div></div>
     <div class="kpi"><div class="n">${c.horas !== null ? fmtNum(c.horas, 1) : '–'}<span class="u">h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'Horas de perforación' : 'Horas on-bottom'}${c.horas === null ? ' (sin dato)' : ''}</span>${c.ropTipo === 'ob' && c.hperfN !== null ? `<br>Horas de perforación ${fmtNum(c.hperfN, 1)} h` : ''}</div></div>
     <div class="kpi hi"><div class="n">${c.rop !== null ? fmtNum(c.rop, 1) : '–'}<span class="u">m/h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'ROP general' : 'ROP on-bottom'}</span>${c.ropTipo === 'ob' && c.ropGral !== null ? `<br>ROP general ${fmtNum(c.ropGral, 1)} m/h` : ''}</div></div>
-    <div class="kpi"><div class="n">${c.dias}<span class="u">día${c.dias !== 1 ? 's' : ''}</span></div><div class="l">En el pozo (1.er a último registro)</div></div>
   </div>
   <div class="two">
     <div class="card"><h2>Trépano</h2><table class="kv">
@@ -2096,17 +2097,17 @@ ${land ? `<div class="cuerpo"><div class="col">
     </table>
     <h2 style="margin-top:2.5mm">BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
   </div>
-  <div style="margin-top:-1mm"><h2 style="margin-bottom:1.2mm">Desgaste IADC</h2><div class="iadc">
-    ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
-  </div></div>
-</div>
-<div class="col">
-  <div class="photos">
-    ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
-  </div>
   <div class="card nov"><h2>Novedades</h2><div class="timeline">
       ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha)}</span><span class="p">${!vacio(r.prof_actual) ? fmtNum(r.prof_actual) + ' m' : ''}</span><span class="t">${esc(r.nota)}</span></div>`).join('') : '<div style="color:var(--muted)">Sin novedades cargadas</div>'}
     </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} novedades anteriores en OPS Diarias</div>` : ''}</div>
+</div>
+<div class="col">
+  <div class="iadc-land"><h2 style="margin-bottom:1.2mm">Desgaste IADC</h2><div class="iadc">
+    ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
+  </div></div>
+  <div class="photos">
+    ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
+  </div>
 </div></div>` : `
   <div class="kpis">
     <div class="kpi"><div class="n">${c.avance !== null ? fmtNum(c.avance) : '–'}<span class="u">m</span></div><div class="l">Avance${c.ini !== null && c.out !== null ? ` · ${fmtNum(c.ini)} → ${fmtNum(c.out)} m` : ''}</div></div>
