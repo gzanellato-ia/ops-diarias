@@ -1893,8 +1893,7 @@ function cargarFoto(f) {
 
 // Arma las fotos en filas: misma altura por fila, ancho según la proporción de cada recorte.
 // Prueba de 1 a N filas y elige la que deja las fotos más grandes dentro del espacio disponible.
-function armarFotos(doc, cont, items, gap) {
-  const Wa = cont.clientWidth, Ha = cont.clientHeight;
+function calcularFotos(Wa, Ha, items, gap) {
   const asp = items.map(it => it.asp);
   let mejor = null;
   for (let r = 1; r <= items.length; r++) {
@@ -1912,6 +1911,10 @@ function armarFotos(doc, cont, items, gap) {
     const area = filas.reduce((acc, fl, k) => acc + fl.reduce((x, i) => x + asp[i], 0) * Math.pow(alturas[k] * escala, 2), 0);
     if (!mejor || area > mejor.area) mejor = { filas, alturas, esc: escala, area };
   }
+  return mejor;
+}
+function armarFotos(doc, cont, items, gap) {
+  const mejor = calcularFotos(cont.clientWidth, cont.clientHeight, items, gap);
   cont.innerHTML = '';
   mejor.filas.forEach((fl, k) => {
     const h = mejor.alturas[k] * mejor.esc;
@@ -2062,6 +2065,7 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .land .timeline{font-size:7.5pt}
 .land .timeline .r{grid-template-columns:12mm 13mm 1fr;gap:2mm}
 .land .photos{min-height:0}
+.land .grid{justify-content:flex-start}
 </style></head><body>
 <div class="bar"><span>Vista previa · A4 ${land ? "horizontal" : "vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span></div>
 <div class="page${land ? ' land' : ''}">
@@ -2155,6 +2159,22 @@ ${land ? `<div class="cuerpo"><div class="col">
   });
   if (!items.length) { cont.outerHTML = '<div class="sinfotos">No se pudieron cargar las fotos</div>'; return; }
   const gap = parseFloat(w.getComputedStyle(cont).rowGap) || 7.5;
+  if (land) {
+    // Prueba anchos de la columna izquierda (mm) y se queda con el que da fotos más
+    // grandes sin que se corte el texto de la izquierda (BHA, novedades).
+    const cuerpo = w.document.querySelector('.cuerpo');
+    const izq = cuerpo.querySelector('.col');
+    const cabe = () => [...izq.querySelectorAll('.card')].every(el => el.scrollHeight <= el.clientHeight + 1)
+                       && izq.scrollHeight <= izq.clientHeight + 1;
+    let mejorAncho = null;
+    for (let mmIzq = 92; mmIzq <= 140; mmIzq += 4) {
+      cuerpo.style.gridTemplateColumns = mmIzq + 'mm 1fr';
+      if (!cabe()) continue;
+      const area = calcularFotos(cont.clientWidth, cont.clientHeight, items, gap).area;
+      if (!mejorAncho || area > mejorAncho.area + 1) mejorAncho = { mmIzq, area };
+    }
+    cuerpo.style.gridTemplateColumns = (mejorAncho ? mejorAncho.mmIzq : 122) + 'mm 1fr';
+  }
   armarFotos(w.document, cont, items, gap);
 }
 
