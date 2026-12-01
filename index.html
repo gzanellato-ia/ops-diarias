@@ -1668,7 +1668,7 @@ function renderEditorRep() {
             ${c.horas === null ? ' · <span style="color:var(--amber)">sin horas on-bottom ni de perforación</span>' : (c.ropTipo === 'perf' ? ' · <span style="color:var(--amber)">sin on-bottom: se usa ROP general</span>' : '')}
             ${c.enCurso ? ' · <span style="color:var(--amber)">carrera en curso (sin prof. final)</span>' : ''}</div>
         </div>
-        <button class="btn btn-primary" onclick="generarReporte()">📑 Generar reporte</button>
+        <button class="btn btn-primary" onclick="elegirFormato()">📑 Generar reporte</button>
       </div>
       <hr class="sep">
       <div class="section-title">Desgaste IADC</div>
@@ -1945,8 +1945,31 @@ function nombreArchivo(c) {
 }
 
 // ─── GENERAR REPORTE (A4 vertical, imprimir / guardar PDF) ───────────────────
-async function generarReporte() {
+// Selector de formato: vertical u horizontal (A4)
+function elegirFormato() {
+  if (!repSel) return;
+  let ov = document.getElementById('fmt-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'fmt-overlay';
+    ov.className = 'modal-overlay';
+    ov.onclick = e => { if (e.target === ov) ov.classList.remove('open'); };
+    const hoja = (w, h) => `<div style="width:${w}px;height:${h}px;border:2px solid var(--accent);border-radius:3px;margin:0 auto 10px;background:var(--bg3)"></div>`;
+    ov.innerHTML = `<div class="modal" style="max-width:420px">
+      <div class="modal-header"><span class="modal-title">Formato del reporte</span>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('fmt-overlay').classList.remove('open')">✕</button></div>
+      <div class="modal-body" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('portrait')">${hoja(42, 60)}Vertical<br><span style="font-size:11px;color:var(--text3)">A4 portrait</span></button>
+        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('landscape')"><div style="height:60px;display:flex;align-items:center">${hoja(60, 42)}</div>Horizontal<br><span style="font-size:11px;color:var(--text3)">A4 landscape</span></button>
+      </div></div>`;
+    document.body.appendChild(ov);
+  }
+  ov.classList.add('open');
+}
+
+async function generarReporte(orient = 'portrait') {
   const c = repSel; if (!c) return;
+  const land = orient === 'landscape';
   const w = window.open('', '_blank');
   if (!w) { alert('El navegador bloqueó la ventana emergente. Permitila para ops-diarias.vercel.app.'); return; }
   w.document.write('<p style="font-family:sans-serif;padding:20px">Generando reporte…</p>');
@@ -1968,7 +1991,7 @@ body{background:#C9CCD6;font-family:"SLB Sans","Inter","Helvetica Neue",Arial,sa
 .bar{position:sticky;top:0;background:#0B1A6B;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;font-size:13px;z-index:5}
 .bar button{background:#00B6F0;border:none;color:#0B1A6B;font-weight:600;padding:7px 16px;border-radius:6px;cursor:pointer;font-family:inherit}
 .page{width:210mm;height:297mm;margin:10mm auto;background:#fff;padding:10mm 11mm 7mm;display:flex;flex-direction:column;gap:2.5mm;box-shadow:0 2px 14px rgba(0,0,0,.18);overflow:hidden}
-@page{size:A4 portrait;margin:0}
+@page{size:A4 ${land ? 'landscape' : 'portrait'};margin:0}
 @media print{body{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}}
 .eyebrow{font-size:7.5pt;letter-spacing:.14em;text-transform:uppercase;color:var(--blue);font-weight:600}
 h2{font-size:10.5pt;font-weight:600;color:var(--ink);margin-bottom:1.5mm}
@@ -2016,9 +2039,31 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .ph img{position:absolute;max-width:none}
 .sinfotos{flex:1;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:2mm;color:var(--muted);font-size:9pt}
 .foot{display:flex;justify-content:space-between;font-size:6.8pt;color:var(--muted);border-top:1px solid var(--line);padding-top:2mm}
+/* ── Horizontal (A4 landscape): izquierda datos, derecha fotos ── */
+.page.land{width:297mm;height:210mm;padding:8mm 10mm 6mm;gap:2.2mm}
+.land .head h1{font-size:19pt;margin-top:1.2mm}
+.land .logo{height:11mm}
+.land .chip{padding:1.6mm 3mm}
+.land .chip .v{font-size:11pt}
+.cuerpo{flex:1;min-height:0;display:grid;grid-template-columns:122mm 1fr;gap:4mm}
+.col{display:flex;flex-direction:column;gap:2.2mm;min-height:0}
+.land .kpis{grid-template-columns:1fr 1fr;gap:2mm}
+.land .kpi{padding:2mm 3mm}
+.land .kpi .n{font-size:17pt}
+.land .kpi .l{font-size:7.5pt;margin-top:1mm}
+.land .two{gap:2mm}
+.land table.kv{font-size:8pt}
+.land .bha{font-size:6.8pt}
+.land .iadc{grid-template-columns:repeat(4,1fr);gap:1.4mm}
+.land .iadc .v{height:7mm;font-size:12pt}
+.land .nov{flex:none;max-height:62mm;overflow:hidden}
+.land table.kv td:first-child{width:auto;white-space:nowrap;padding-right:2.5mm}
+.land .timeline{font-size:7.5pt}
+.land .timeline .r{grid-template-columns:12mm 13mm 1fr;gap:2mm}
+.land .photos{min-height:0}
 </style></head><body>
-<div class="bar"><span>Vista previa · A4 vertical</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span></div>
-<div class="page">
+<div class="bar"><span>Vista previa · A4 ${land ? "horizontal" : "vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span></div>
+<div class="page${land ? ' land' : ''}">
   <div class="head">
     <div><div class="eyebrow">Reporte de carrera</div><h1>${esc(titulo)}</h1></div>
     <img class="logo" alt="SLB" src="${LOGO_SLB}">
@@ -2029,6 +2074,40 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
     <div class="chip"><div class="k">Pozo</div><div class="v">${v(c.pozo)}</div></div>
     <div class="chip"><div class="k">Fechas</div><div class="v">${fmtRango(c.f0, c.f1)}</div></div>
   </div>
+${land ? `<div class="cuerpo"><div class="col">
+  <div class="kpis">
+    <div class="kpi"><div class="n">${c.avance !== null ? fmtNum(c.avance) : '–'}<span class="u">m</span></div><div class="l">Avance${c.ini !== null && c.out !== null ? ` · ${fmtNum(c.ini)} → ${fmtNum(c.out)} m` : ''}</div></div>
+    <div class="kpi"><div class="n">${c.horas !== null ? fmtNum(c.horas, 1) : '–'}<span class="u">h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'Horas de perforación' : 'Horas on-bottom'}${c.horas === null ? ' (sin dato)' : ''}</span>${c.ropTipo === 'ob' && c.hperfN !== null ? `<br>Horas de perforación ${fmtNum(c.hperfN, 1)} h` : ''}</div></div>
+    <div class="kpi hi"><div class="n">${c.rop !== null ? fmtNum(c.rop, 1) : '–'}<span class="u">m/h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'ROP general' : 'ROP on-bottom'}</span>${c.ropTipo === 'ob' && c.ropGral !== null ? `<br>ROP general ${fmtNum(c.ropGral, 1)} m/h` : ''}</div></div>
+    <div class="kpi"><div class="n">${c.dias}<span class="u">día${c.dias !== 1 ? 's' : ''}</span></div><div class="l">En el pozo (1.er a último registro)</div></div>
+  </div>
+  <div class="two">
+    <div class="card"><h2>Trépano</h2><table class="kv">
+      <tr><td>Marca / Modelo</td><td>${esc([c.marca, c.modelo].filter(Boolean).join(' · ')) || '–'}</td></tr>
+      <tr><td>Serial</td><td>${c.sOk ? esc(c.serial) : '–'}</td></tr>
+      <tr><td>Diámetro</td><td>${v(c.diam)}</td></tr>
+      <tr><td>Boquillas</td><td>${v(c.boquillas)}</td></tr>
+      <tr><td>TFA</td><td>${tfa !== null ? fmtNum(tfa, 3) + ' in²' : '–'}</td></tr>
+    </table></div>
+    <div class="card"><h2>Carrera</h2><table class="kv">
+      <tr><td>Profundidad entrada</td><td>${c.ini !== null ? fmtNum(c.ini) + ' m' : '–'}</td></tr>
+      <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
+      <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
+    </table>
+    <h2 style="margin-top:2.5mm">BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
+  </div>
+  <div style="margin-top:-1mm"><h2 style="margin-bottom:1.2mm">Desgaste IADC</h2><div class="iadc">
+    ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
+  </div></div>
+</div>
+<div class="col">
+  <div class="photos">
+    ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
+  </div>
+  <div class="card nov"><h2>Novedades</h2><div class="timeline">
+      ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha)}</span><span class="p">${!vacio(r.prof_actual) ? fmtNum(r.prof_actual) + ' m' : ''}</span><span class="t">${esc(r.nota)}</span></div>`).join('') : '<div style="color:var(--muted)">Sin novedades cargadas</div>'}
+    </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} novedades anteriores en OPS Diarias</div>` : ''}</div>
+</div></div>` : `
   <div class="kpis">
     <div class="kpi"><div class="n">${c.avance !== null ? fmtNum(c.avance) : '–'}<span class="u">m</span></div><div class="l">Avance${c.ini !== null && c.out !== null ? ` · ${fmtNum(c.ini)} → ${fmtNum(c.out)} m` : ''}</div></div>
     <div class="kpi"><div class="n">${c.horas !== null ? fmtNum(c.horas, 1) : '–'}<span class="u">h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'Horas de perforación' : 'Horas on-bottom'}${c.horas === null ? ' (sin dato)' : ''}</span>${c.ropTipo === 'ob' && c.hperfN !== null ? `<br>Horas de perforación ${fmtNum(c.hperfN, 1)} h` : ''}</div></div>
@@ -2059,6 +2138,7 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
   <div class="photos">
     ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
   </div>
+`}
   <div class="foot"><span>Generado por OPS Diarias · ${fmtRango(today(), today())}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
 </div></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
