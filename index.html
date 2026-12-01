@@ -2062,6 +2062,7 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .land .iadc .v{height:6.5mm;font-size:11pt}
 .land .nov{flex:1;min-height:0;overflow:hidden}
 .land table.kv td:first-child{width:auto;white-space:nowrap;padding-right:2.5mm}
+.land table.kv td:last-child{white-space:nowrap}
 .land .timeline{font-size:7.5pt}
 .land .timeline .r{grid-template-columns:12mm 13mm 1fr;gap:2mm}
 .land .photos{min-height:0}
@@ -2098,9 +2099,9 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Profundidad entrada</td><td>${c.ini !== null ? fmtNum(c.ini) + ' m' : '–'}</td></tr>
       <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
       <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
-    </table>
-    <h2 style="margin-top:2.5mm">BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
+    </table></div>
   </div>
+  <div class="card"><h2>BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
   <div class="card nov"><h2>Novedades</h2><div class="timeline">
       ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha)}</span><span class="p">${!vacio(r.prof_actual) ? fmtNum(r.prof_actual) + ' m' : ''}</span><span class="t">${esc(r.nota)}</span></div>`).join('') : '<div style="color:var(--muted)">Sin novedades cargadas</div>'}
     </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} novedades anteriores en OPS Diarias</div>` : ''}</div>
@@ -2164,10 +2165,11 @@ ${land ? `<div class="cuerpo"><div class="col">
     // grandes sin que se corte el texto de la izquierda (BHA, novedades).
     const cuerpo = w.document.querySelector('.cuerpo');
     const izq = cuerpo.querySelector('.col');
-    const cabe = () => [...izq.querySelectorAll('.card')].every(el => el.scrollHeight <= el.clientHeight + 1)
+    // Cabe si ninguna tarjeta se corta (ni en alto ni en ancho: los valores de las tablas no se parten)
+    const cabe = () => [...izq.querySelectorAll('.card, .kpi')].every(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)
                        && izq.scrollHeight <= izq.clientHeight + 1;
     let mejorAncho = null;
-    for (let mmIzq = 92; mmIzq <= 140; mmIzq += 4) {
+    for (let mmIzq = 100; mmIzq <= 140; mmIzq += 4) {
       cuerpo.style.gridTemplateColumns = mmIzq + 'mm 1fr';
       if (!cabe()) continue;
       const area = calcularFotos(cont.clientWidth, cont.clientHeight, items, gap).area;
