@@ -1558,8 +1558,22 @@ function otrosPozosConFotos(c) {
   return [...new Set(fotosData.filter(f => normTxt(f.serial) === s && normPozo(f.pozo) !== normPozo(c.pozo)).map(f => f.pozo))];
 }
 
+// Diámetro comparable: 8.75" == 8¾", 12.25" == 12¼"
+const normDiam = d => { const x = diamDecimal(d); return x === '' ? '' : String(Number(x)); };
+
+// Carrera sin serial: fotos también sin serial, del mismo pozo, mismo modelo y mismo diámetro.
+// Si alguno de los dos no tiene modelo, no se vincula (no hay forma segura de distinguir carreras).
+function fotosSinSerial(c) {
+  if (!c.modelo) return [];
+  return ordenarFotos(fotosData.filter(f =>
+    !serialValido(f.serial) &&
+    normPozo(f.pozo) === normPozo(c.pozo) &&
+    normTxt(f.tipo) === normTxt(c.modelo) &&
+    (!f.diam || !c.diam || normDiam(f.diam) === normDiam(c.diam))));
+}
+
 function fotosDeCarrera(c) {
-  if (!c.sOk) return [];
+  if (!c.sOk) return fotosSinSerial(c);
   const s = normTxt(c.serial);
   // Solo fotos del mismo serial Y del mismo pozo: un trépano re-corrido en otro pozo tiene otras fotos
   return ordenarFotos(fotosData.filter(f => normTxt(f.serial) === s && normPozo(f.pozo) === normPozo(c.pozo)));
@@ -1683,7 +1697,7 @@ function renderEditorRep() {
       ${notasHTML(c, rep)}
       <hr class="sep">
       <div class="section-title">Fotos (${fotos.length}) — asigná la vista (el reporte ordena: planta, lateral, aleta 1, 2, 3…), tildá las que van y recortá las lejanas</div>
-      ${!c.sOk ? '<div style="font-size:12px;color:var(--amber)">Esta carrera no tiene serial válido: no se vinculan fotos para evitar mezclar carreras.</div>' : ''}
+      ${!c.sOk ? `<div style="font-size:12px;color:var(--amber)">Carrera sin serial: se muestran las fotos sin serial del mismo pozo, modelo${c.diam ? ' y diámetro' : ''} (${esc([c.modelo, c.diam].filter(Boolean).join(' · ')) || 'sin modelo'}). Revisá que sean de esta carrera.</div>` : ''}
       ${c.sOk && !fotos.length ? `<div style="font-size:12px;color:var(--text3)">No hay fotos de ${esc(c.serial)} cargadas en ${esc(c.pozo)}.${otrosPozosConFotos(c).length ? ` Este serial tiene fotos en otro${otrosPozosConFotos(c).length > 1 ? 's' : ''} pozo${otrosPozosConFotos(c).length > 1 ? 's' : ''} (${otrosPozosConFotos(c).map(esc).join(', ')}), que no se usan para esta carrera.` : ''}</div>` : ''}
       <div class="fotos-grid">
         ${fotos.map((f, i) => `
