@@ -237,6 +237,8 @@
   .mapa-side .form-card { padding:14px; margin:0; }
   .mk { display:flex; align-items:center; justify-content:center; border-radius:50%; border:2px solid rgba(15,17,23,.85); color:#0a1628; font:600 10px var(--mono); box-shadow:0 0 0 1px rgba(255,255,255,.25); }
   .mk.inactivo { opacity:.55; }
+  .leaflet-tooltip.mk-lbl { background: rgba(15,17,23,.88); color: var(--text); border:1px solid var(--border2); font:500 11px var(--mono); padding:1px 6px; box-shadow:none; }
+  .leaflet-tooltip.mk-lbl::before { display:none; }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--bg2) !important; color: var(--text) !important; border:1px solid var(--border2); }
   .leaflet-popup-content { font-family: var(--font); font-size:12px; margin:10px 12px !important; }
   .leaflet-container a.leaflet-popup-close-button { color: var(--text2); }
@@ -247,6 +249,12 @@
   .leyenda span::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; background:var(--c); vertical-align:-1px; }
   .sc-row { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--border); font-size:12px; }
   .sc-row:last-child { border-bottom:none; }
+  .tc-row { display:grid; grid-template-columns: 96px 1fr auto; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid var(--border); }
+  .tc-row:last-child { border-bottom:none; }
+  .tc-row.devuelto { opacity:.5; }
+  .tc-desc { font-family:var(--mono); font-size:13px; }
+  .tc-sub { font-size:11px; color:var(--text3); margin-top:2px; }
+  .tc-acc { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
   .coord-box { border:1px dashed var(--amber); border-radius: var(--r); padding:12px; margin-top:12px; }
   .coord-prev { font-size:12px; color:var(--text2); margin-top:8px; font-family:var(--mono); }
 
@@ -303,6 +311,7 @@
       <button class="tab" onclick="goTab('docs')">📄 Docs</button>
       <button class="tab" onclick="goTab('reporte')">📑 Generación Reporte</button>
       <button class="tab" onclick="goTab('mapa')">🗺 Mapa</button>
+      <button class="tab" onclick="goTab('trepanos')">🔩 Trépanos</button>
     </div>
 
     <!-- TABLERO -->
@@ -542,6 +551,20 @@
       </div>
       <div class="board" id="rp-lista"></div>
       <div id="rp-editor" style="display:none;margin-top:20px"></div>
+    </div>
+
+    <!-- TRÉPANOS CONSIGNADOS -->
+    <div id="tab-trepanos" class="panel">
+      <div class="hist-filters">
+        <select id="tc-op" onchange="renderTrepanos()" style="width:170px"><option value="">Todas las operadoras</option></select>
+        <input type="text" id="tc-eq" placeholder="Equipo..." oninput="renderTrepanos()" style="width:120px">
+        <input type="text" id="tc-q" placeholder="Serial / modelo..." oninput="renderTrepanos()" style="width:160px">
+        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:var(--text)">
+          <input type="checkbox" id="tc-dev" style="width:auto" onchange="renderTrepanos()"> Ver devueltos</label>
+        <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="formTrepano()">+ Agregar trépano</button>
+      </div>
+      <div id="tc-form" class="form-card" style="display:none"></div>
+      <div id="tc-lista"></div>
     </div>
 
     <!-- MAPA -->
@@ -1223,7 +1246,7 @@ function openModal(o) {
 
 function goTab(t) {
   document.querySelectorAll('.tab').forEach((el, i) => {
-    el.classList.toggle('active', ['tablero','cargar','historial','admin','actores','fotos','docs','reporte','mapa'][i] === t);
+    el.classList.toggle('active', ['tablero','cargar','historial','admin','actores','fotos','docs','reporte','mapa','trepanos'][i] === t);
   });
   document.querySelectorAll('.panel').forEach(el => el.classList.remove('active'));
   document.getElementById('tab-' + t).classList.add('active');
@@ -1235,6 +1258,7 @@ function goTab(t) {
   if (t === 'docs') { renderDocs(); }
   if (t === 'reporte') { initReporte(); }
   if (t === 'mapa') { initMapa(); }
+  if (t === 'trepanos') { initTrepanos(); }
 }
 
 // ─── DOCUMENTOS ──────────────────────────────────────────────────────────────
@@ -2441,6 +2465,7 @@ async function guardarCoordsPozo(pozo, operadora, c, pisar = false) {
 // ─── MAPA ────────────────────────────────────────────────────────────────────
 let mapa = null, capaPozos = null, mapaListo = null;
 const DIAS_ACTIVO = 30;
+const ZOOM_SEPARAR = 14;   // desde este zoom los pozos de un PAD se ven por separado
 function cargarLeaflet() {
   if (window.L) return Promise.resolve();
   if (mapaListo) return mapaListo;
@@ -2465,6 +2490,7 @@ async function initMapa() {
     L.control.layers({ 'Oscuro': oscuro, 'Satélite': sat, 'Calles': calles }, {}, { position: 'topright' }).addTo(mapa);
     L.control.scale({ imperial: false }).addTo(mapa);
     capaPozos = L.layerGroup().addTo(mapa);
+    mapa.on('zoomend', renderMapa);
     document.getElementById('mp-leyenda').innerHTML = [['green','Perforando / drillout'],['blue','Entubando / maniobras'],['amber','Armando BHA'],['orange','Cementando / circulando'],['red','Problema / control'],['gray','DTM / otros'],['term','Terminado']]
       .map(([k, l]) => `<span style="--c:${COLOR_HEX[k]}">${l}</span>`).join('') + `<span style="--c:${COLOR_HEX.gray};opacity:.55">Sin actividad &gt; ${DIAS_ACTIVO} d</span>`;
     let primera = true;
@@ -2506,15 +2532,44 @@ function renderMapa() {
     g ? g.items.push(x) : grupos.push({ lat: x.lat, lon: x.lon, items: [x] });
   });
   capaPozos.clearLayers();
+  const separar = mapa.getZoom() >= ZOOM_SEPARAR;
+  const icono = (x, tam, txt = '') => L.divIcon({ className: '', iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2],
+    html: `<div class="mk ${x.activo ? '' : 'inactivo'}" style="width:${tam}px;height:${tam}px;background:${COLOR_HEX[x.u ? (stateColor[x.u.estado] || 'gray') : 'gray']}">${txt}</div>` });
   grupos.forEach(g => {
-    const top = g.items[0];   // el de actividad más reciente define el color
-    const color = COLOR_HEX[top.u ? (stateColor[top.u.estado] || 'gray') : 'gray'];
-    const tam = g.items.length > 1 ? 22 : 14;
-    const icon = L.divIcon({ className: '', iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2],
-      html: `<div class="mk ${top.activo ? '' : 'inactivo'}" style="width:${tam}px;height:${tam}px;background:${color}">${g.items.length > 1 ? g.items.length : ''}</div>` });
-    L.marker([g.lat, g.lon], { icon, title: g.items.map(x => x.p.pozo).join(', ') })
-      .bindPopup(g.items.map(popupPozo).join('<div class="pp-sep"></div>'), { maxWidth: 300 })
-      .addTo(capaPozos);
+    if (g.items.length === 1 || separar) {
+      // Pozos individuales. Si en el PAD están muy juntos (o con la misma coordenada de
+      // superficie), se abren en abanico alrededor del centro con una línea a su posición real.
+      const centro = mapa.latLngToLayerPoint([g.lat, g.lon]);
+      const n = g.items.length;
+      const radio = n === 1 ? 0 : Math.max(40, 14 * n / Math.PI);
+      g.items.slice().sort((a, b) => a.p.pozo.localeCompare(b.p.pozo, 'es', { numeric: true })).forEach((x, i) => {
+        const real = L.latLng(x.lat, x.lon);
+        let pos = real, lado = 'right';
+        if (n > 1) {
+          const ang = -Math.PI / 2 + 2 * Math.PI * i / n;
+          if (Math.cos(ang) < -0.2) lado = 'left';   // las etiquetas apuntan hacia afuera del abanico
+          const pReal = mapa.latLngToLayerPoint(real);
+          // Si en pantalla ya están bien separados se usa la posición real
+          const otros = g.items.filter(y => y !== x).map(y => mapa.latLngToLayerPoint([y.lat, y.lon]));
+          if (otros.some(o => o.distanceTo(pReal) < 26)) {
+            pos = mapa.layerPointToLatLng(L.point(centro.x + radio * Math.cos(ang), centro.y + radio * Math.sin(ang)));
+            L.polyline([real, pos], { color: '#8b90a8', weight: 1, opacity: 0.7, interactive: false }).addTo(capaPozos);
+            L.circleMarker(real, { radius: 2, color: '#8b90a8', weight: 1, fillOpacity: 1, interactive: false }).addTo(capaPozos);
+          }
+        }
+        L.marker(pos, { icon: icono(x, 16), title: x.p.pozo })
+          .bindPopup(popupPozo(x), { maxWidth: 300 })
+          .bindTooltip(esc(x.p.pozo), { permanent: separar, direction: lado, offset: [lado === 'left' ? -8 : 8, 0], className: 'mk-lbl' })
+          .addTo(capaPozos);
+      });
+    } else {
+      // PAD agrupado (mapa alejado): un punto con la cantidad; al tocarlo se acerca y se separan.
+      const top = g.items[0];   // el de actividad más reciente define el color
+      L.marker([g.lat, g.lon], { icon: icono(top, 22, g.items.length), title: g.items.map(x => x.p.pozo).join(', ') })
+        .bindTooltip(g.items.map(x => esc(x.p.pozo)).join(' · '), { direction: 'top', offset: [0, -10], className: 'mk-lbl' })
+        .on('click', () => mapa.setView([g.lat, g.lon], Math.max(ZOOM_SEPARAR + 1, mapa.getZoom() + 2)))
+        .addTo(capaPozos);
+    }
   });
   document.getElementById('mp-count').textContent = `${puntos.length} pozo${puntos.length !== 1 ? 's' : ''} en el mapa · ${grupos.length} locaci${grupos.length !== 1 ? 'ones' : 'ón'}`;
   if (grupos.length && mapa._ajustar()) mapa.fitBounds(L.latLngBounds(grupos.map(g => [g.lat, g.lon])).pad(0.15), { maxZoom: 12 });
@@ -2576,6 +2631,155 @@ async function guardarCoordsMapa() {
     renderMapa(); renderSinCoords();
     mapa.setView([c.lat, c.lon], Math.max(mapa.getZoom(), 13));
   } catch(e) { console.error(e); msg.className = 'msg err'; msg.textContent = 'Error al guardar. ¿Se corrió la migración de la tabla pozos?'; }
+}
+
+
+// ─── TRÉPANOS CONSIGNADOS POR RIG ────────────────────────────────────────────
+// Tabla `trepanos_consignados`. Un trépano queda "en locación" hasta que se
+// devuelve (a base o a reparación). La condición pasa a 'usado' sola cuando su
+// serial aparece en una novedad de ese equipo (trigger en Supabase).
+let trepCons = [];
+const COND_TREP = { nuevo: ['🆕 Nuevo', 'b-green'], reparado: ['🔧 Reparado', 'b-blue'], usado: ['♻️ Usado', 'b-amber'] };
+const ROL_TREP = { principal: '⭐ Principal', backup: '🔁 Backup' };
+const DIAMS_TREP = ['6"','6.125"','6¾"','8½"','8.75"','9.875"','11.875"','12¼"','13½"','16"','17½"','26"'];
+const normSerial = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+async function loadTrepanos() {
+  try { trepCons = await sbFetch('GET', 'trepanos_consignados?borrado=eq.false&order=equipo.asc,rol.desc,created_at.asc') || []; }
+  catch(e) { trepCons = []; console.warn('Tabla trepanos_consignados no disponible (¿falta la migración?)', e); }
+}
+async function initTrepanos() {
+  await loadTrepanos();
+  const sel = document.getElementById('tc-op'), val = sel.value;
+  const lista = [...new Set([...equipos.map(e => e.operadora), ...trepCons.map(t => t.operadora)].filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">Todas las operadoras</option>' + lista.map(o => `<option>${esc(o)}</option>`).join('');
+  if (val) sel.value = val;
+  renderTrepanos();
+}
+// Serial del trépano que está corriendo en cada equipo (último registro, carrera abierta)
+function serialEnPozo() {
+  const ult = {};
+  ops.forEach(o => { const k = (o.fecha || '') + (o.created_at || ''); if (!ult[o.equipo] || k > ult[o.equipo]._k) ult[o.equipo] = { ...o, _k: k }; });
+  const out = {};
+  Object.values(ult).forEach(u => { if (vacio(u.td_plan) && u.trepano_serial && stateColor[u.estado] !== 'gray') out[u.equipo] = normSerial(u.trepano_serial); });
+  return out;
+}
+function renderTrepanos() {
+  const op = document.getElementById('tc-op').value;
+  const eq = normTxt(document.getElementById('tc-eq').value);
+  const q = normSerial(document.getElementById('tc-q').value);
+  const verDev = document.getElementById('tc-dev').checked;
+  const opEquipo = n => (equipos.find(e => e.nombre === n) || {}).operadora;
+  const lista = trepCons.filter(t => (verDev || t.estado === 'en_locacion')
+    && (!op || (t.operadora || opEquipo(t.equipo)) === op)
+    && (!eq || normTxt(t.equipo).includes(eq))
+    && (!q || normSerial(t.serial).includes(q) || normSerial(t.modelo).includes(q)));
+  const cont = document.getElementById('tc-lista');
+  if (!lista.length) { cont.innerHTML = `<div class="no-data">${trepCons.length ? 'Sin trépanos para ese filtro' : 'Todavía no hay trépanos consignados. Agregá el primero con “+ Agregar trépano”.'}</div>`; return; }
+  const enPozo = serialEnPozo();
+  const grupos = {};
+  lista.forEach(t => (grupos[t.equipo] = grupos[t.equipo] || []).push(t));
+  cont.innerHTML = Object.keys(grupos).sort().map(e => {
+    const ts = grupos[e].sort((a, b) => (a.estado > b.estado ? 1 : a.estado < b.estado ? -1 : 0) || (b.rol || '').localeCompare(a.rol || ''));
+    const activos = ts.filter(t => t.estado === 'en_locacion').length;
+    return `<div class="form-card" style="padding:12px 16px">
+      <div class="foto-group-title"><span>🔧 ${esc(e)} <span style="color:var(--text3);font-size:11px">${esc(ts[0].operadora || opEquipo(e) || '')}</span></span>
+        <span style="font-size:11px;color:var(--text3)">${activos} en locación</span></div>
+      ${ts.map(t => filaTrepano(t, enPozo[t.equipo] && normSerial(t.serial) === enPozo[t.equipo])).join('')}
+    </div>`;
+  }).join('');
+}
+function filaTrepano(t, corriendo) {
+  const dev = t.estado === 'devuelto';
+  const tfa = calcTFA(t.boquillas);
+  const [condTxt, condCls] = COND_TREP[t.condicion] || [t.condicion || '—', 'b-gray'];
+  return `<div class="tc-row ${dev ? 'devuelto' : ''}">
+    <div><span class="badge ${t.rol === 'principal' ? 'b-blue' : 'b-gray'}">${ROL_TREP[t.rol] || '—'}</span></div>
+    <div>
+      <div class="tc-desc">${esc([t.diam, t.modelo, t.serial ? 'S/N ' + t.serial : ''].filter(Boolean).join(' · ') || '—')}</div>
+      <div class="tc-sub">
+        <span class="badge ${condCls}">${condTxt}</span>
+        ${corriendo && !dev ? '<span class="badge b-green">▼ Activo · en el pozo</span>' : ''}
+        ${t.boquillas ? ` · Boq: ${esc(t.boquillas)}${tfa ? ` (TFA ${fmtNum(tfa, 3)} in²)` : ''}` : ''}
+        · Alta ${t.fecha_alta ? fmtCorta(t.fecha_alta) : '—'}${t.cargado_por ? ' por ' + esc(t.cargado_por) : ''}
+        ${dev ? ` · Devuelto ${t.fecha_baja ? fmtCorta(t.fecha_baja) : ''} → ${t.destino === 'reparacion' ? 'reparación' : 'base'}` : ''}
+        ${t.nota ? ` · ${esc(t.nota)}` : ''}
+      </div>
+    </div>
+    <div class="tc-acc" id="tc-acc-${t.id}">
+      ${dev ? '' : `<button class="btn btn-sm" title="Editar" onclick="formTrepano('${t.id}')">✎</button>
+      <button class="btn btn-sm" title="Cambiar principal / backup" onclick="rolTrepano('${t.id}')">${t.rol === 'principal' ? '🔁' : '⭐'}</button>
+      <button class="btn btn-sm" onclick="devolverTrepano('${t.id}')">↩️ Devolver</button>`}
+      ${isAdmin() ? `<button class="btn btn-danger btn-sm" title="Eliminar" onclick="borrarTrepano('${t.id}')">✕</button>` : ''}
+    </div>
+  </div>`;
+}
+function formTrepano(id) {
+  const t = id ? trepCons.find(x => x.id === id) : {};
+  const f = document.getElementById('tc-form');
+  const opt = (lista, v) => '<option value="">—</option>' + lista.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const eqs = equipos.filter(e => e.activo || e.nombre === t.equipo).map(e => e.nombre);
+  f.style.display = '';
+  f.dataset.id = id || '';
+  f.innerHTML = `<div class="section-title">${id ? 'Editar trépano' : 'Agregar trépano consignado'}</div>
+    <div id="tc-msg" class="msg"></div>
+    <div class="r4">
+      <div><label>Equipo</label><select id="tc-f-eq">${opt(eqs, t.equipo)}</select></div>
+      <div><label>Diámetro</label><select id="tc-f-diam">${opt(DIAMS_TREP, t.diam)}</select></div>
+      <div><label>Modelo</label><input type="text" id="tc-f-modelo" value="${esc(t.modelo || '')}" placeholder="HVT513"></div>
+      <div><label>Serial</label><input type="text" id="tc-f-serial" value="${esc(t.serial || '')}" placeholder="SP5639"></div>
+    </div>
+    <div class="r4">
+      <div><label>Boquillas</label><input type="text" id="tc-f-boq" value="${esc(t.boquillas || '')}" placeholder="3x12 + 3x13" oninput="document.getElementById('tc-f-tfa').textContent = calcTFA(this.value) ? 'TFA ' + fmtNum(calcTFA(this.value), 3) + ' in²' : ''"></div>
+      <div><label>&nbsp;</label><div id="tc-f-tfa" style="padding-top:8px;font-size:12px;color:var(--text2);font-family:var(--mono)">${calcTFA(t.boquillas) ? 'TFA ' + fmtNum(calcTFA(t.boquillas), 3) + ' in²' : ''}</div></div>
+    </div>
+    <div class="r3">
+      <div><label>Condición</label><select id="tc-f-cond">${Object.entries(COND_TREP).map(([k, [l]]) => `<option value="${k}" ${(t.condicion || 'nuevo') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label>Rol</label><select id="tc-f-rol">${Object.entries(ROL_TREP).map(([k, l]) => `<option value="${k}" ${(t.rol || 'principal') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label>Nota</label><input type="text" id="tc-f-nota" value="${esc(t.nota || '')}" placeholder="Opcional"></div>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:6px">Nuevo: nunca se usó · Reparado: se usó y pasó por la planta de reparación · Usado: ya se bajó al pozo (se marca solo cuando el serial aparece en una novedad del equipo).</div>
+    <div class="form-actions"><button class="btn btn-primary" onclick="guardarTrepano()">💾 Guardar</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('tc-form').style.display='none'">Cancelar</button></div>`;
+  f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+async function guardarTrepano() {
+  const f = document.getElementById('tc-form'), id = f.dataset.id, msg = document.getElementById('tc-msg');
+  const g = k => document.getElementById('tc-f-' + k).value.trim();
+  const equipo = g('eq');
+  if (!equipo) { msg.className = 'msg err'; msg.textContent = 'Elegí el equipo.'; return; }
+  const datos = { equipo, diam: g('diam') || null,
+    modelo: g('modelo').toUpperCase() || null, serial: g('serial').toUpperCase() || null, boquillas: g('boq') || null,
+    condicion: g('cond'), rol: g('rol'), nota: g('nota') || null, updated_at: new Date().toISOString() };
+  try {
+    if (id) await sbFetch('PATCH', `trepanos_consignados?id=eq.${id}`, datos);
+    else await sbFetch('POST', 'trepanos_consignados', { ...datos, operadora: getOperadora(equipo) || null, cargado_por: currentUser, fecha_alta: today() });
+    f.style.display = 'none';
+    await loadTrepanos(); renderTrepanos();
+  } catch(e) { console.error(e); msg.className = 'msg err'; msg.textContent = 'Error al guardar. ¿Se corrió la migración de trépanos?'; }
+}
+async function rolTrepano(id) {
+  const t = trepCons.find(x => x.id === id); if (!t) return;
+  try { await sbFetch('PATCH', `trepanos_consignados?id=eq.${id}`, { rol: t.rol === 'principal' ? 'backup' : 'principal', updated_at: new Date().toISOString() }); await loadTrepanos(); renderTrepanos(); }
+  catch(e) { alert('Error al cambiar el rol.'); }
+}
+function devolverTrepano(id) {
+  document.getElementById('tc-acc-' + id).innerHTML = `<span style="font-size:12px;color:var(--text2);align-self:center">¿A dónde va?</span>
+    <button class="btn btn-sm" onclick="confirmarDevolucion('${id}','base')">🏠 Base</button>
+    <button class="btn btn-sm" onclick="confirmarDevolucion('${id}','reparacion')">🔧 Reparación</button>
+    <button class="btn btn-ghost btn-sm" onclick="renderTrepanos()">✕</button>`;
+}
+async function confirmarDevolucion(id, destino) {
+  try {
+    await sbFetch('PATCH', `trepanos_consignados?id=eq.${id}`, { estado: 'devuelto', destino, fecha_baja: today(), devuelto_por: currentUser, updated_at: new Date().toISOString() });
+    await loadTrepanos(); renderTrepanos();
+  } catch(e) { alert('Error al registrar la devolución.'); }
+}
+async function borrarTrepano(id) {
+  if (!isAdmin()) return;
+  if (!confirm('¿Eliminar este trépano de la lista? (se conserva como borrado)')) return;
+  try { await sbFetch('PATCH', `trepanos_consignados?id=eq.${id}`, { borrado: true, borrado_por: currentUser, borrado_en: new Date().toISOString() }); await loadTrepanos(); renderTrepanos(); }
+  catch(e) { alert('Error al eliminar.'); }
 }
 
 // ─── INIT ────────────────────────────────────────────────────────────────────
