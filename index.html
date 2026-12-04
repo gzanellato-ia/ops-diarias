@@ -2078,6 +2078,13 @@ function nombreArchivo(c) {
   return partes.filter(Boolean).join('_');
 }
 
+// Fila "Coordenadas" de la tarjeta Trépano: lat/long WGS84 del pozo
+function filaCoordsReporte(c) {
+  const f = filaPozo(c.pozo);
+  if (!f || vacio(f.lat) || vacio(f.lon)) return '';
+  return `<tr><td>Coordenadas</td><td class="wrap">${Number(f.lat).toFixed(5)}, ${Number(f.lon).toFixed(5)}</td></tr>`;
+}
+
 // ─── GENERAR REPORTE (A4 vertical, imprimir / guardar PDF) ───────────────────
 // Selector de formato: vertical u horizontal (A4)
 function elegirFormato() {
@@ -2194,6 +2201,7 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .land .nov{flex:1;min-height:0;overflow:hidden}
 .land table.kv td:first-child{width:auto;white-space:nowrap;padding-right:2.5mm}
 .land table.kv td:last-child{white-space:nowrap}
+.land table.kv td.wrap{white-space:normal}
 .land .timeline{font-size:7.5pt}
 .land .timeline .r{grid-template-columns:12mm 13mm 1fr;gap:2mm}
 .land .photos{min-height:0}
@@ -2225,12 +2233,14 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Diámetro</td><td>${v(c.diam)}</td></tr>
       <tr><td>Boquillas</td><td>${v(c.boquillas)}</td></tr>
       <tr><td>TFA</td><td>${tfa !== null ? fmtNum(tfa, 3) + ' in²' : '–'}</td></tr>
+      ${filaCoordsReporte(c)}
     </table></div>
     <div class="card"><h2>Carrera</h2><table class="kv">
       <tr><td>Profundidad entrada</td><td>${c.ini !== null ? fmtNum(c.ini) + ' m' : '–'}</td></tr>
       <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
       <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
-      ${!vacio(c.incIni) || !vacio(c.incFin) ? `<tr><td>Inc / Azm</td><td>${txtSurvey(c.incIni, c.azmIni)} → ${txtSurvey(c.incFin, c.azmFin)}</td></tr>` : ''}
+      <tr><td>Inc / Azm inicial</td><td>${vacio(c.incIni) ? '–' : txtSurvey(c.incIni, c.azmIni)}</td></tr>
+      <tr><td>Inc / Azm final</td><td>${vacio(c.incFin) ? '–' : txtSurvey(c.incFin, c.azmFin)}</td></tr>
     </table></div>
   </div>
   <div class="card"><h2>BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
@@ -2259,12 +2269,14 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Diámetro</td><td>${v(c.diam)}</td></tr>
       <tr><td>Boquillas</td><td>${v(c.boquillas)}</td></tr>
       <tr><td>TFA</td><td>${tfa !== null ? fmtNum(tfa, 3) + ' in²' : '–'}</td></tr>
+      ${filaCoordsReporte(c)}
     </table></div>
     <div class="card"><h2>Carrera</h2><table class="kv">
       <tr><td>Profundidad entrada</td><td>${c.ini !== null ? fmtNum(c.ini) + ' m' : '–'}</td></tr>
       <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
       <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
-      ${!vacio(c.incIni) || !vacio(c.incFin) ? `<tr><td>Inc / Azm</td><td>${txtSurvey(c.incIni, c.azmIni)} → ${txtSurvey(c.incFin, c.azmFin)}</td></tr>` : ''}
+      <tr><td>Inc / Azm inicial</td><td>${vacio(c.incIni) ? '–' : txtSurvey(c.incIni, c.azmIni)}</td></tr>
+      <tr><td>Inc / Azm final</td><td>${vacio(c.incFin) ? '–' : txtSurvey(c.incFin, c.azmFin)}</td></tr>
     </table>
     <h2 style="margin-top:2.5mm">BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
   </div>
@@ -2278,7 +2290,7 @@ ${land ? `<div class="cuerpo"><div class="col">
     ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
   </div>
 `}
-  <div class="foot"><span>Generado por OPS Diarias · ${fmtRango(today(), today())}${coordsDePozo(c.pozo) ? ` · Pozo ${esc(c.pozo)}: ${coordsDePozo(c.pozo).lat}, ${coordsDePozo(c.pozo).lon}` : ''}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
+  <div class="foot"><span>Generado por OPS Diarias · ${fmtRango(today(), today())}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
 </div></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
   // Con la hoja ya armada se mide el espacio libre y se acomodan las fotos completas
