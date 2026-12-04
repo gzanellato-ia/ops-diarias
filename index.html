@@ -599,7 +599,8 @@
         <input type="text" id="hf-pz" placeholder="Pozo..." oninput="renderHist()" style="width:130px">
         <input type="text" id="hf-tr" placeholder="Trépano: serial / modelo..." oninput="renderHist()" style="width:210px">
         <select id="hf-st" onchange="renderHist()"><option value="">Todos los estados</option></select>
-        <button class="btn btn-sm" style="margin-left:auto" onclick="exportCSV()">Exportar CSV</button>
+        <button class="btn btn-sm btn-primary" style="margin-left:auto" onclick="exportExcel()">⬇ Exportar Excel</button>
+        <button class="btn btn-sm btn-ghost" onclick="exportCSV()" title="Solo el historial, en CSV">CSV</button>
       </div>
       <div id="loading-hist" class="loading"><div class="spinner"></div>Cargando...</div>
       <div id="hist-list" style="display:none"></div>
@@ -2270,13 +2271,13 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Boquillas</td><td>${v(c.boquillas)}</td></tr>
       <tr><td>TFA</td><td>${tfa !== null ? fmtNum(tfa, 3) + ' in²' : '–'}</td></tr>
       ${filaCoordsReporte(c)}
+      <tr><td>Inc / Azm inicial</td><td>${vacio(c.incIni) ? '–' : txtSurvey(c.incIni, c.azmIni)}</td></tr>
+      <tr><td>Inc / Azm final</td><td>${vacio(c.incFin) ? '–' : txtSurvey(c.incFin, c.azmFin)}</td></tr>
     </table></div>
     <div class="card"><h2>Carrera</h2><table class="kv">
       <tr><td>Profundidad entrada</td><td>${c.ini !== null ? fmtNum(c.ini) + ' m' : '–'}</td></tr>
       <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
       <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
-      <tr><td>Inc / Azm inicial</td><td>${vacio(c.incIni) ? '–' : txtSurvey(c.incIni, c.azmIni)}</td></tr>
-      <tr><td>Inc / Azm final</td><td>${vacio(c.incFin) ? '–' : txtSurvey(c.incFin, c.azmFin)}</td></tr>
     </table>
     <h2 style="margin-top:2.5mm">BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
   </div>
@@ -2825,6 +2826,243 @@ async function borrarTrepano(id) {
   if (!confirm('¿Eliminar este trépano de la lista? (se conserva como borrado)')) return;
   try { await sbFetch('PATCH', `trepanos_consignados?id=eq.${id}`, { borrado: true, borrado_por: currentUser, borrado_en: new Date().toISOString() }); await loadTrepanos(); renderTrepanos(); }
   catch(e) { alert('Error al eliminar.'); }
+}
+
+// ─── EXPORTAR HISTORIAL A EXCEL (3 hojas + tabla dinámica) ───────────────────
+// Hoja 1 "Historial": una fila por novedad (lo mismo que el CSV de antes).
+// Hoja 2 "Carreras": una fila por carrera (pozo + serial), armada igual que en Generación Reporte.
+// Hoja 3 "Trépanos por pozo": tabla dinámica sobre "Carreras" → en cada pozo, qué trépanos se
+// usaron (diámetro, marca, modelo, serial) con inicio, final, avance, ROP OB y ROP general.
+// El .xlsx se arma a mano (JSZip): las librerías gratuitas de JS no escriben tablas dinámicas.
+function cargarJSZip() {
+  if (window.JSZip) return Promise.resolve();
+  return new Promise((ok, mal) => {
+    const js = document.createElement('script');
+    js.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    js.onload = ok; js.onerror = mal; document.head.appendChild(js);
+  });
+}
+const xEsc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+const colLetra = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const fechaExcel = iso => (Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000;
+// tipo: 's' texto, 'n' número, 'd' fecha (ISO), 'n1' número con 1 decimal
+function celdaXML(ref, v, tipo, estilo) {
+  if (v === null || v === undefined || v === '' || (typeof v === 'number' && !isFinite(v))) return '';
+  if (tipo === 'd') return `<c r="${ref}" s="2"><v>${fechaExcel(v)}</v></c>`;
+  if (tipo === 'n' || tipo === 'n1') { const n = Number(v); if (isNaN(n)) return ''; return `<c r="${ref}" s="${tipo === 'n1' ? 3 : 0}"><v>${n}</v></c>`; }
+  return `<c r="${ref}" t="inlineStr"${estilo ? ` s="${estilo}"` : ''}><is><t xml:space="preserve">${xEsc(v)}</t></is></c>`;
+}
+function hojaXML(columnas, filas, { anchos, filtro = true, extraRels = '' } = {}) {
+  const ult = colLetra(columnas.length - 1), n = filas.length + 1;
+  const cab = `<row r="1">${columnas.map((c, i) => celdaXML(colLetra(i) + 1, c.t, 's', 1)).join('')}</row>`;
+  const cuerpo = filas.map((f, j) => `<row r="${j + 2}">${columnas.map((c, i) => celdaXML(colLetra(i) + (j + 2), f[c.k], c.tipo || 's')).join('')}</row>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<dimension ref="A1:${ult}${n}"/>
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="15"/>
+<cols>${columnas.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${(anchos && anchos[i]) || c.w || 14}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${cab}${cuerpo}</sheetData>
+${filtro && filas.length ? `<autoFilter ref="A1:${ult}${n}"/>` : ''}${extraRels}
+</worksheet>`;
+}
+
+const COLS_HIST = [
+  { k: 'fecha', t: 'Fecha', tipo: 'd', w: 11 }, { k: 'equipo', t: 'Equipo', w: 10 }, { k: 'pozo', t: 'Pozo', w: 14 }, { k: 'operadora', t: 'Operadora', w: 12 },
+  { k: 'estado_txt', t: 'Estado', w: 15 }, { k: 'supervisor', t: 'Supervisor', w: 16 }, { k: 'prof_actual', t: 'Prof. actual (m)', tipo: 'n' },
+  { k: 'ini_turno', t: 'Prof. inicio carrera (m)', tipo: 'n' }, { k: 'avance', t: 'Avance carrera (m)', tipo: 'n' }, { k: 'td_plan', t: 'Prof. final carrera (m)', tipo: 'n' },
+  { k: 'horas_on_bottom', t: 'Horas on-bottom (h)', tipo: 'n1' }, { k: 'rop_on_bottom', t: 'ROP on-bottom (m/h)', tipo: 'n1' },
+  { k: 'horas_perforacion', t: 'Horas perforación (h)', tipo: 'n1' }, { k: 'rop_general', t: 'ROP general (m/h)', tipo: 'n1' },
+  { k: 'inc_ini', t: 'Inc. inicial (°)', tipo: 'n1' }, { k: 'azm_ini', t: 'Azm. inicial (°)', tipo: 'n1' }, { k: 'inc_fin', t: 'Inc. final (°)', tipo: 'n1' }, { k: 'azm_fin', t: 'Azm. final (°)', tipo: 'n1' },
+  { k: 'trepano_marca', t: 'Marca trépano' }, { k: 'trepano_modelo', t: 'Modelo trépano' }, { k: 'trepano_serial', t: 'Serial trépano' }, { k: 'diam', t: 'Diámetro', w: 10 },
+  { k: 'bha_num', t: 'BHA #', tipo: 'n', w: 8 }, { k: 'motor_rss', t: 'Motor/RSS', w: 30 }, { k: 'boquillas', t: 'Boquillas' }, { k: 'nota', t: 'Novedad', w: 60 },
+];
+// Campos de la hoja Carreras = campos de la tabla dinámica (el orden importa: índices fijos abajo)
+const COLS_CARR = [
+  { k: 'operadora', t: 'Operadora', w: 12 }, { k: 'equipo', t: 'Equipo', w: 10 }, { k: 'pozo', t: 'Pozo', w: 14 },
+  { k: 'diam', t: 'Diámetro', w: 10 }, { k: 'marca', t: 'Marca', w: 13 }, { k: 'modelo', t: 'Modelo', w: 13 }, { k: 'serial', t: 'Serial', w: 13 },
+  { k: 'bha', t: 'BHA #', tipo: 'n', w: 8 }, { k: 'f0', t: 'Fecha inicio', tipo: 'd', w: 11 }, { k: 'f1', t: 'Fecha fin', tipo: 'd', w: 11 }, { k: 'estadoC', t: 'Estado carrera', w: 12 },
+  { k: 'ini', t: 'Prof. inicio (m)', tipo: 'n' }, { k: 'out', t: 'Prof. final (m)', tipo: 'n' }, { k: 'avance', t: 'Avance (m)', tipo: 'n' },
+  { k: 'hob', t: 'Horas on-bottom (h)', tipo: 'n1' }, { k: 'ropOB', t: 'ROP on-bottom (m/h)', tipo: 'n1' },
+  { k: 'hperfN', t: 'Horas perforación (h)', tipo: 'n1' }, { k: 'ropG', t: 'ROP general (m/h)', tipo: 'n1' },
+  { k: 'incIni', t: 'Inc. inicial (°)', tipo: 'n1' }, { k: 'azmIni', t: 'Azm. inicial (°)', tipo: 'n1' }, { k: 'incFin', t: 'Inc. final (°)', tipo: 'n1' }, { k: 'azmFin', t: 'Azm. final (°)', tipo: 'n1' },
+];
+const PV_FILTROS = [0, 1];            // Operadora, Equipo (filtros arriba)
+const PV_FILAS = [2, 3, 4, 5, 6];     // Pozo, Diámetro, Marca, Modelo, Serial
+const PV_VALORES = [                  // campo, función, nombre visible (distinto del nombre del campo)
+  { f: 11, fn: 'min', nombre: 'Inicio (m)', fmt: 3 }, { f: 12, fn: 'max', nombre: 'Final (m)', fmt: 3 },
+  { f: 13, fn: 'sum', nombre: 'Avance total (m)', fmt: 3 }, { f: 15, fn: 'max', nombre: 'ROP OB (m/h)', fmt: 4 }, { f: 17, fn: 'max', nombre: 'ROP gral (m/h)', fmt: 4 },
+];
+
+function pivotXML(filas) {
+  const n = filas.length;
+  const ref = `A1:${colLetra(COLS_CARR.length - 1)}${n + 1}`;
+  const textoDe = (r, i) => { const v = r[COLS_CARR[i].k]; return (v === null || v === undefined || v === '') ? null : String(v); };
+  const ejeCampos = COLS_CARR.map((c, i) => i).filter(i => !COLS_CARR[i].tipo);   // campos de texto
+  // Ítems de cada campo de eje: valores únicos ordenados (en blanco al final)
+  const items = {};
+  ejeCampos.forEach(i => {
+    const vals = [...new Set(filas.map(r => textoDe(r, i)).filter(v => v !== null))]
+      .sort(COLS_CARR[i].k === 'diam' ? (a, b) => Number(diamDecimal(a)) - Number(diamDecimal(b)) : (a, b) => a.localeCompare(b, 'es', { numeric: true }));
+    items[i] = { vals, blanco: filas.some(r => textoDe(r, i) === null) };
+  });
+  const idx = (r, i) => { const v = textoDe(r, i); return v === null ? items[i].vals.length : items[i].vals.indexOf(v); };
+  const numStats = i => { const ns = filas.map(r => r[COLS_CARR[i].k]).filter(v => v !== null && v !== undefined && v !== '' && isFinite(Number(v))).map(Number); return ns; };
+
+  const cacheFields = COLS_CARR.map((c, i) => {
+    if (ejeCampos.includes(i)) {
+      const it = items[i];
+      return `<cacheField name="${xEsc(c.t)}" numFmtId="0"><sharedItems${it.blanco ? ' containsBlank="1"' : ''} count="${it.vals.length + (it.blanco ? 1 : 0)}">${it.vals.map(v => `<s v="${xEsc(v)}"/>`).join('')}${it.blanco ? '<m/>' : ''}</sharedItems></cacheField>`;
+    }
+    if (c.tipo === 'd') {
+      const ds = filas.map(r => r[c.k]).filter(Boolean).sort();
+      if (!ds.length) return `<cacheField name="${xEsc(c.t)}" numFmtId="14"><sharedItems containsNonDate="0" containsString="0" containsBlank="1"/></cacheField>`;
+      return `<cacheField name="${xEsc(c.t)}" numFmtId="14"><sharedItems${ds.length < n ? '' : ' containsSemiMixedTypes="0"'} containsNonDate="0" containsDate="1" containsString="0"${ds.length < n ? ' containsBlank="1"' : ''} minDate="${ds[0]}T00:00:00" maxDate="${ds[ds.length - 1]}T00:00:00"/></cacheField>`;
+    }
+    if (c.tipo === 'n' || c.tipo === 'n1') {
+      const ns = numStats(i), entero = ns.every(x => Number.isInteger(x));
+      if (!ns.length) return `<cacheField name="${xEsc(c.t)}" numFmtId="0"><sharedItems containsNonDate="0" containsString="0" containsBlank="1"/></cacheField>`;
+      return `<cacheField name="${xEsc(c.t)}" numFmtId="0"><sharedItems${ns.length < n ? '' : ' containsSemiMixedTypes="0"'} containsString="0"${ns.length < n ? ' containsBlank="1"' : ''} containsNumber="1"${entero ? ' containsInteger="1"' : ''} minValue="${Math.min(...ns)}" maxValue="${Math.max(...ns)}"/></cacheField>`;
+    }
+  }).join('');
+  const definicion = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1" refreshOnLoad="1" refreshedBy="OPS Diarias" createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" recordCount="${n}">
+<cacheSource type="worksheet"><worksheetSource ref="${ref}" sheet="Carreras"/></cacheSource>
+<cacheFields count="${COLS_CARR.length}">${cacheFields}</cacheFields>
+</pivotCacheDefinition>`;
+
+  const registros = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<pivotCacheRecords xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" count="${n}">${filas.map(r => '<r>' + COLS_CARR.map((c, i) => {
+    if (ejeCampos.includes(i)) return `<x v="${idx(r, i)}"/>`;
+    const v = r[c.k];
+    if (v === null || v === undefined || v === '') return '<m/>';
+    if (c.tipo === 'd') return `<d v="${v}T00:00:00"/>`;
+    if (c.tipo === 'n' || c.tipo === 'n1') return isFinite(Number(v)) ? `<n v="${Number(v)}"/>` : '<m/>';
+    return `<s v="${xEsc(v)}"/>`;
+  }).join('') + '</r>').join('')}</pivotCacheRecords>`;
+
+  // Filas de la tabla (forma tabular, sin subtotales): combinaciones únicas ordenadas
+  const combos = [];
+  const vistos = new Set();
+  filas.forEach(r => { const k = PV_FILAS.map(i => idx(r, i)); const s = k.join('|'); if (!vistos.has(s)) { vistos.add(s); combos.push(k); } });
+  combos.sort((a, b) => { for (let j = 0; j < a.length; j++) if (a[j] !== b[j]) return a[j] - b[j]; return 0; });
+  const rowItems = combos.map((k, j) => {
+    const prev = combos[j - 1]; let r = 0;
+    if (prev) while (r < k.length && prev[r] === k[r]) r++;
+    return `<i${r ? ` r="${r}"` : ''}>${k.slice(r).map(v => v ? `<x v="${v}"/>` : '<x/>').join('')}</i>`;
+  }).join('') + '<i t="grand"><x/></i>';
+  const nCols = PV_FILAS.length + PV_VALORES.length;
+  const filaIni = PV_FILTROS.length + 2;          // filtros en filas 1..2, una vacía, tabla desde la 4
+  const nFilas = 2 + combos.length + 1;           // título "Valores" + encabezados + filas + total
+  const pivotFields = COLS_CARR.map((c, i) => {
+    const comun = 'compact="0" outline="0" showAll="0" defaultSubtotal="0"';
+    if (PV_FILAS.includes(i) || PV_FILTROS.includes(i)) {
+      const it = items[i], cnt = it.vals.length + (it.blanco ? 1 : 0);
+      const eje = PV_FILAS.includes(i) ? 'axisRow' : 'axisPage';
+      return `<pivotField axis="${eje}" ${comun}><items count="${cnt}">${Array.from({ length: cnt }, (_, x) => `<item x="${x}"/>`).join('')}</items></pivotField>`;
+    }
+    if (PV_VALORES.some(v => v.f === i)) return `<pivotField dataField="1" ${comun}/>`;
+    return `<pivotField ${comun}/>`;
+  }).join('');
+  const tabla = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="TrepanosPorPozo" cacheId="1" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Valores" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" compact="0" compactData="0" outline="1" outlineData="1" gridDropZones="1" multipleFieldFilters="0" rowHeaderCaption="Pozo">
+<location ref="A${filaIni}:${colLetra(nCols - 1)}${filaIni + nFilas - 1}" firstHeaderRow="1" firstDataRow="2" firstDataCol="${PV_FILAS.length}" rowPageCount="${PV_FILTROS.length}" colPageCount="1"/>
+<pivotFields count="${COLS_CARR.length}">${pivotFields}</pivotFields>
+<rowFields count="${PV_FILAS.length}">${PV_FILAS.map(i => `<field x="${i}"/>`).join('')}</rowFields>
+<rowItems count="${combos.length + 1}">${rowItems}</rowItems>
+<colFields count="1"><field x="-2"/></colFields>
+<colItems count="${PV_VALORES.length}">${PV_VALORES.map((_, j) => j ? `<i i="${j}"><x v="${j}"/></i>` : '<i><x/></i>').join('')}</colItems>
+<pageFields count="${PV_FILTROS.length}">${PV_FILTROS.map(i => `<pageField fld="${i}" hier="-1"/>`).join('')}</pageFields>
+<dataFields count="${PV_VALORES.length}">${PV_VALORES.map(v => `<dataField name="${xEsc(v.nombre)}" fld="${v.f}" subtotal="${v.fn}" baseField="0" baseItem="0" numFmtId="${v.fmt}"/>`).join('')}</dataFields>
+<pivotTableStyleInfo name="PivotStyleMedium9" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/>
+</pivotTableDefinition>`;
+  const hoja = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>
+<sheetFormatPr defaultRowHeight="15"/>
+<cols><col min="1" max="1" width="16" customWidth="1"/><col min="2" max="5" width="13" customWidth="1"/><col min="6" max="10" width="14" customWidth="1"/></cols>
+<sheetData/>
+</worksheet>`;
+  return { definicion, registros, tabla, hoja };
+}
+
+function filasCarreras() {
+  construirCarreras();
+  return repCarreras.filter(c => c.serialRaw || c.modelo).sort((a, b) => normTxt(a.pozo).localeCompare(normTxt(b.pozo)) || a.f0.localeCompare(b.f0)).map(c => ({
+    ...c,
+    serial: c.sOk ? c.serial : (c.serialRaw || 'Sin serial'),
+    bha: vacio(c.bha) ? null : Number(c.bha),
+    estadoC: c.enCurso ? 'En curso' : 'Cerrada',
+    ropOB: c.ropTipo === 'ob' ? c.rop : null,
+    ropG: c.ropGral !== null ? c.ropGral : (c.ropTipo === 'perf' ? c.rop : null),
+  }));
+}
+
+async function exportExcel() {
+  if (!ops.length) { alert('Sin datos'); return; }
+  try { await cargarJSZip(); } catch(e) { alert('No se pudo cargar el generador de Excel (sin conexión). Se descarga el CSV.'); return exportCSV(); }
+  const hist = ops.map(o => ({ ...o, estado_txt: stateLabel[o.estado] || o.estado,
+    avance: (!vacio(o.prof_actual) && !vacio(o.ini_turno)) ? Number(o.prof_actual) - Number(o.ini_turno) : null,
+    rop_on_bottom: ropOB(o), rop_general: ropPerf(o) }));
+  const carr = filasCarreras();
+  const pv = pivotXML(carr);
+  const zip = new JSZip();
+  const archivo = (ruta, xml) => zip.file(ruta, xml, { createFolders: false });   // sin entradas de carpeta
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  archivo('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>
+<Override PartName="/xl/pivotCache/pivotCacheRecords1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/>
+<Override PartName="/xl/pivotTables/pivotTable1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/>
+</Types>`);
+  archivo('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  archivo('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}">
+<bookViews><workbookView activeTab="2"/></bookViews>
+<sheets><sheet name="Historial" sheetId="1" r:id="rId1"/><sheet name="Carreras" sheetId="2" r:id="rId2"/><sheet name="Trépanos por pozo" sheetId="3" r:id="rId3"/></sheets>
+<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Historial!$A$1:$${colLetra(COLS_HIST.length - 1)}$${hist.length + 1}</definedName><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Carreras!$A$1:$${colLetra(COLS_CARR.length - 1)}$${carr.length + 1}</definedName></definedNames>
+<pivotCaches><pivotCache cacheId="1" r:id="rId5"/></pivotCaches>
+</workbook>`);
+  archivo('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/worksheet" Target="worksheets/sheet2.xml"/>
+<Relationship Id="rId3" Type="${R}/worksheet" Target="worksheets/sheet3.xml"/><Relationship Id="rId4" Type="${R}/styles" Target="styles.xml"/>
+<Relationship Id="rId5" Type="${R}/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition1.xml"/>
+</Relationships>`);
+  archivo('xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B1A6B"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`);
+  archivo('xl/worksheets/sheet1.xml', hojaXML(COLS_HIST, hist));
+  archivo('xl/worksheets/sheet2.xml', hojaXML(COLS_CARR, carr));
+  archivo('xl/worksheets/sheet3.xml', pv.hoja);
+  archivo('xl/worksheets/_rels/sheet3.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/pivotTable" Target="../pivotTables/pivotTable1.xml"/></Relationships>`);
+  archivo('xl/pivotTables/pivotTable1.xml', pv.tabla);
+  archivo('xl/pivotTables/_rels/pivotTable1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>`);
+  archivo('xl/pivotCache/pivotCacheDefinition1.xml', pv.definicion);
+  archivo('xl/pivotCache/pivotCacheRecords1.xml', pv.registros);
+  archivo('xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/pivotCacheRecords" Target="pivotCacheRecords1.xml"/></Relationships>`);
+  const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `OPS_Diarias_${today()}.xlsx`;
+  a.click();
 }
 
 // ─── INIT ────────────────────────────────────────────────────────────────────
