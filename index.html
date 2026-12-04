@@ -2083,7 +2083,7 @@ function nombreArchivo(c) {
 function filaCoordsReporte(c) {
   const f = filaPozo(c.pozo);
   if (!f || vacio(f.lat) || vacio(f.lon)) return '';
-  return `<tr><td>Coordenadas</td><td class="wrap">${Number(f.lat).toFixed(5)}, ${Number(f.lon).toFixed(5)}</td></tr>`;
+  return `<tr><td>Lat / Long</td><td class="wrap">${Number(f.lat).toFixed(5)}, ${Number(f.lon).toFixed(5)}</td></tr>`;
 }
 
 // ─── GENERAR REPORTE (A4 vertical, imprimir / guardar PDF) ───────────────────
