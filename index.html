@@ -2388,12 +2388,14 @@ function tmInversa(xNorte, yEste, faja, a, f) {
   const lon = lon0 + (D - (1 + 2*T1 + C1) * D**3/6 + (5 - 2*C1 + 28*T1 - 3*C1*C1 + 8*ep2 + 24*T1*T1) * D**5/120) / c1;
   return { lat: lat * 180 / Math.PI, lon: lon * 180 / Math.PI };
 }
-// Campo Inchauspe (Internacional 1924) → WGS84, traslación de 3 parámetros (EPSG 1127)
-function ciAWgs84(lat, lon) {
+// Datums locales sobre el elipsoide Internacional 1924 → WGS84, traslación de 3 parámetros (m):
+// Campo Inchauspe EPSG 1127; Chos Malal 1914 "to WGS 84 (3)" para Neuquén (±2,5 m)
+const DATUM_SHIFT = { ci: [-148, 136, 90], cm: [15.75, 164.93, 126.18] };
+function ciAWgs84(lat, lon, [dx, dy, dz] = DATUM_SHIFT.ci) {
   let a = 6378388, f = 1 / 297, e2 = f * (2 - f);
   const p = lat * Math.PI / 180, l = lon * Math.PI / 180;
   let N = a / Math.sqrt(1 - e2 * Math.sin(p) ** 2);
-  const X = N * Math.cos(p) * Math.cos(l) - 148, Y = N * Math.cos(p) * Math.sin(l) + 136, Z = N * (1 - e2) * Math.sin(p) + 90;
+  const X = N * Math.cos(p) * Math.cos(l) + dx, Y = N * Math.cos(p) * Math.sin(l) + dy, Z = N * (1 - e2) * Math.sin(p) + dz;
   a = 6378137; f = 1 / 298.257223563; e2 = f * (2 - f);
   const r = Math.hypot(X, Y); let p2 = Math.atan2(Z, r * (1 - e2));
   for (let i = 0; i < 6; i++) { N = a / Math.sqrt(1 - e2 * Math.sin(p2) ** 2); p2 = Math.atan2(Z + e2 * N * Math.sin(p2), r); }
@@ -2401,10 +2403,10 @@ function ciAWgs84(lat, lon) {
 }
 // datum: 'posgar' (POSGAR 2007/94 ≈ WGS84) o 'ci' (Campo Inchauspe). Confundirlos corre el punto ~100-200 m.
 function gkAGeo(xNorte, yEste, faja, datum = 'posgar') {
-  if (datum === 'ci') { const g = tmInversa(xNorte, yEste, faja, 6378388, 1 / 297); return ciAWgs84(g.lat, g.lon); }
+  if (DATUM_SHIFT[datum]) { const g = tmInversa(xNorte, yEste, faja, 6378388, 1 / 297); return ciAWgs84(g.lat, g.lon, DATUM_SHIFT[datum]); }
   return tmInversa(xNorte, yEste, faja, 6378137, 1 / 298.257222101);
 }
-const DATUM_LABEL = { posgar: 'POSGAR 2007 / WGS84', ci: 'Campo Inchauspe' };
+const DATUM_LABEL = { posgar: 'POSGAR 2007 / WGS84', ci: 'Campo Inchauspe', cm: 'Chos Malal 1914' };
 const numAR = v => { let t = String(v ?? '').trim().replace('−', '-'); if ((t.match(/\./g) || []).length > 1 || (t.includes(',') && t.includes('.'))) t = t.replace(/\./g, ''); t = t.replace(',', '.'); return t === '' ? NaN : Number(t); };
 const enArgentina = (lat, lon) => lat >= -56 && lat <= -21 && lon >= -74 && lon <= -52;
 
@@ -2421,7 +2423,7 @@ function coordFormHTML(px, f = {}) {
         <select id="${px}-datum" onchange="this.dataset.tocado='1';coordPreview('${px}')">
           ${Object.entries(DATUM_LABEL).map(([k, l]) => `<option value="${k}" ${(f.datum || (f.sistema ? 'posgar' : 'posgar')) === k ? 'selected' : ''}>${l}</option>`).join('')}
         </select></div>
-      <div style="font-size:11px;color:var(--text3);align-self:end;padding-bottom:6px">Google Maps = POSGAR/WGS84. Los reportes de survey lo indican en “Coordinate Reference System”.</div>
+      <div style="font-size:11px;color:var(--text3);align-self:end;padding-bottom:6px">Google Maps = POSGAR/WGS84. Lo indican los reportes de survey (“Coordinate Reference System”) y los programas de pozo (“Sistema de unidades”).</div>
     </div>
     <div id="${px}-geo" class="r2" style="${gk ? 'display:none' : ''}">
       <div><label>Latitud</label><input type="text" id="${px}-lat" placeholder="-38.412345" value="${f.lat ?? ''}" oninput="coordPreview('${px}')"></div>
@@ -2457,7 +2459,7 @@ function leerCoordForm(px = 'fc') {
     lat = -Math.abs(lat); lon = -Math.abs(lon);   // Argentina: sur y oeste
     if (!enArgentina(lat, lon)) return { error: 'Las coordenadas caen fuera de Argentina. Revisalas.' };
     const datum = document.getElementById(px + '-datum').value;
-    if (datum === 'ci') ({ lat, lon } = ciAWgs84(lat, lon));
+    if (DATUM_SHIFT[datum]) ({ lat, lon } = ciAWgs84(lat, lon, DATUM_SHIFT[datum]));
     return { lat: +lat.toFixed(6), lon: +lon.toFixed(6), sistema: 'geo', datum, gk_x: null, gk_y: null, gk_faja: null };
   }
   const xs = document.getElementById(px + '-x').value, ys = document.getElementById(px + '-y').value;
@@ -2623,7 +2625,7 @@ function popupPozo(x) {
       ${!vacio(u.prof_actual) ? ` · <b>${fmtNum(u.prof_actual)} m</b>` : ''}</div>
       <div class="pp-row">Último registro: ${fmtDate(u.fecha)}${x.dias ? ` (hace ${x.dias} d)` : ' (hoy)'}</div>
       ${bit ? `<div class="pp-row" style="font-family:var(--mono);font-size:11px">${esc(bit)}</div>` : ''}` : '<div class="pp-row">Sin novedades cargadas</div>'}
-    <div class="pp-row" style="font-family:var(--mono);font-size:11px">${x.lat}, ${x.lon}${x.p.sistema === 'gk' ? ` · GK f${x.p.gk_faja}${x.p.datum === 'ci' ? ' C.Inchauspe' : ''}: ${fmtNum(x.p.gk_x, 2)} / ${fmtNum(x.p.gk_y, 2)}` : ''}</div>
+    <div class="pp-row" style="font-family:var(--mono);font-size:11px">${x.lat}, ${x.lon}${x.p.sistema === 'gk' ? ` · GK f${x.p.gk_faja}${x.p.datum === 'ci' ? ' C.Inchauspe' : x.p.datum === 'cm' ? ' Chos Malal' : ''}: ${fmtNum(x.p.gk_x, 2)} / ${fmtNum(x.p.gk_y, 2)}` : ''}</div>
     <div style="margin-top:6px;display:flex;gap:6px">
       <a class="btn btn-sm" href="https://maps.google.com/?q=${x.lat},${x.lon}" target="_blank" style="text-decoration:none">Google Maps ↗</a>
       ${isAdmin() ? `<button class="btn btn-sm" onclick="editarCoords('${encodeURIComponent(x.p.pozo)}')">✎ Editar</button>` : ''}
