@@ -2701,6 +2701,8 @@ function filaTrepano(t, corriendo) {
         <span class="badge ${condCls}">${condTxt}</span>
         ${corriendo && !dev ? '<span class="badge b-green">▼ Activo · en el pozo</span>' : ''}
         ${t.boquillas ? ` · Boq: ${esc(t.boquillas)}${tfa ? ` (TFA ${fmtNum(tfa, 3)} in²)` : ''}` : ''}
+        ${t.boquillas_backup ? ` · Boq. backup: ${esc(t.boquillas_backup)}` : ''}
+        ${t.plato_ajuste ? ' · Plato de ajuste ✔' : ''}
         · Alta ${t.fecha_alta ? fmtCorta(t.fecha_alta) : '—'}${t.cargado_por ? ' por ' + esc(t.cargado_por) : ''}
         ${dev ? ` · Devuelto ${t.fecha_baja ? fmtCorta(t.fecha_baja) : ''} → ${t.destino === 'reparacion' ? 'reparación' : 'base'}` : ''}
         ${t.nota ? ` · ${esc(t.nota)}` : ''}
@@ -2732,6 +2734,9 @@ function formTrepano(id) {
     <div class="r4">
       <div><label>Boquillas</label><input type="text" id="tc-f-boq" value="${esc(t.boquillas || '')}" placeholder="3x12 + 3x13" oninput="document.getElementById('tc-f-tfa').textContent = calcTFA(this.value) ? 'TFA ' + fmtNum(calcTFA(this.value), 3) + ' in²' : ''"></div>
       <div><label>&nbsp;</label><div id="tc-f-tfa" style="padding-top:8px;font-size:12px;color:var(--text2);font-family:var(--mono)">${calcTFA(t.boquillas) ? 'TFA ' + fmtNum(calcTFA(t.boquillas), 3) + ' in²' : ''}</div></div>
+      <div><label>Boquillas backup</label><input type="text" id="tc-f-boqbkp" value="${esc(t.boquillas_backup || '')}" placeholder="Ej: 6x12 + 6x14"></div>
+      <div><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;margin:0;padding-top:8px;cursor:pointer;color:var(--text)">
+        <input type="checkbox" id="tc-f-plato" style="width:auto" ${t.plato_ajuste ? 'checked' : ''}> Tiene plato de ajuste</label></div>
     </div>
     <div class="r3">
       <div><label>Condición</label><select id="tc-f-cond">${Object.entries(COND_TREP).map(([k, [l]]) => `<option value="${k}" ${(t.condicion || 'nuevo') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -2750,6 +2755,7 @@ async function guardarTrepano() {
   if (!equipo) { msg.className = 'msg err'; msg.textContent = 'Elegí el equipo.'; return; }
   const datos = { equipo, diam: g('diam') || null,
     modelo: g('modelo').toUpperCase() || null, serial: g('serial').toUpperCase() || null, boquillas: g('boq') || null,
+    boquillas_backup: g('boqbkp') || null, plato_ajuste: document.getElementById('tc-f-plato').checked,
     condicion: g('cond'), rol: g('rol'), nota: g('nota') || null, updated_at: new Date().toISOString() };
   try {
     if (id) await sbFetch('PATCH', `trepanos_consignados?id=eq.${id}`, datos);
