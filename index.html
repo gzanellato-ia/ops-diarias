@@ -23,6 +23,8 @@
     --green-bg: #0d2e25;
     --amber: #f5a623;
     --amber-bg: #2e2108;
+    --orange: #f08a3c;
+    --orange-bg: #2e1a0a;
     --red: #f56c6c;
     --red-bg: #2e1010;
     --blue: #4f9cf9;
@@ -101,6 +103,10 @@
   .ecard { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r2); padding: 14px 16px; position: relative; transition: border-color 0.15s; }
   .ecard:hover { border-color: var(--border2); }
   .ecard::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: var(--r2) 0 0 var(--r2); }
+  .ecard.c-green::before { background: var(--green); } .ecard.c-blue::before { background: var(--blue); }
+  .ecard.c-amber::before { background: var(--amber); } .ecard.c-orange::before { background: var(--orange); }
+  .ecard.c-red::before { background: var(--red); } .ecard.c-gray::before { background: var(--gray); }
+  .ecard.c-term::before { background: var(--text3); }
   .ecard.st-perforando::before { background: var(--green); }
   .ecard.st-entubando::before { background: var(--blue); }
   .ecard.st-tiempo-muerto::before { background: var(--gray); }
@@ -120,6 +126,13 @@
   .b-aislacion { background: var(--amber-bg); color: var(--amber); border: 1px solid #3d2a0a; }
   .b-problema { background: var(--red-bg); color: var(--red); border: 1px solid #3d1a1a; }
   .b-terminado { background: var(--bg3); color: var(--text3); border: 1px solid var(--border); }
+  .b-green { background: var(--green-bg); color: var(--green); border: 1px solid #1a3d2e; }
+  .b-blue { background: var(--blue-bg); color: var(--blue); border: 1px solid #1a2e4a; }
+  .b-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid #3d2a0a; }
+  .b-orange { background: var(--orange-bg); color: var(--orange); border: 1px solid #4a2a12; }
+  .b-red { background: var(--red-bg); color: var(--red); border: 1px solid #3d1a1a; }
+  .b-gray { background: var(--gray-bg); color: var(--gray); border: 1px solid #2a2f45; }
+  .b-term { background: var(--bg3); color: var(--text3); border: 1px solid var(--border); }
 
   .ec-depths { display: flex; gap: 14px; margin: 8px 0; flex-wrap: wrap; }
   .depth-item { font-size: 12px; color: var(--text2); }
@@ -217,6 +230,31 @@
   #crop-box { position:absolute; border:2px solid var(--green); box-shadow:0 0 0 9999px rgba(0,0,0,0.55); pointer-events:none; display:none; }
   .crop-help { font-size:13px; color:var(--text2); }
 
+  /* MAPA */
+  .mapa-wrap { display:grid; grid-template-columns: 1fr 300px; gap:12px; }
+  #mapa { height: calc(100vh - 190px); min-height: 420px; border:1px solid var(--border); border-radius: var(--r2); background: var(--bg2); }
+  .mapa-side { display:flex; flex-direction:column; gap:12px; max-height: calc(100vh - 190px); overflow-y:auto; }
+  .mapa-side .form-card { padding:14px; margin:0; }
+  .mk { display:flex; align-items:center; justify-content:center; border-radius:50%; border:2px solid rgba(15,17,23,.85); color:#0a1628; font:600 10px var(--mono); box-shadow:0 0 0 1px rgba(255,255,255,.25); }
+  .mk.inactivo { opacity:.55; }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--bg2) !important; color: var(--text) !important; border:1px solid var(--border2); }
+  .leaflet-popup-content { font-family: var(--font); font-size:12px; margin:10px 12px !important; }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--text2); }
+  .pp-pozo { font-family: var(--mono); font-size:13px; font-weight:600; }
+  .pp-row { color: var(--text2); margin-top:2px; }
+  .pp-sep { border-top:1px solid var(--border); margin:6px 0; }
+  .leyenda { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:11px; color:var(--text2); }
+  .leyenda span::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; background:var(--c); vertical-align:-1px; }
+  .sc-row { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--border); font-size:12px; }
+  .sc-row:last-child { border-bottom:none; }
+  .coord-box { border:1px dashed var(--amber); border-radius: var(--r); padding:12px; margin-top:12px; }
+  .coord-prev { font-size:12px; color:var(--text2); margin-top:8px; font-family:var(--mono); }
+
+  @media (max-width: 900px) {
+    .mapa-wrap { grid-template-columns: 1fr; }
+    #mapa { height: 60vh; }
+    .mapa-side { max-height:none; }
+  }
   @media (max-width: 600px) {
     .r2, .r3, .r4 { grid-template-columns: 1fr; }
     .board { grid-template-columns: 1fr; }
@@ -264,6 +302,7 @@
       <button class="tab" onclick="goTab('fotos')">📷 Fotos</button>
       <button class="tab" onclick="goTab('docs')">📄 Docs</button>
       <button class="tab" onclick="goTab('reporte')">📑 Generación Reporte</button>
+      <button class="tab" onclick="goTab('mapa')">🗺 Mapa</button>
     </div>
 
     <!-- TABLERO -->
@@ -354,8 +393,9 @@
         <div class="r3">
           <div><label>Fecha</label><input type="date" id="f-fecha"></div>
           <div><label>Equipo de perforación</label><select id="f-equipo"><option value="">Seleccionar equipo...</option></select></div>
-          <div><label>Pozo</label><input type="text" id="f-pozo" placeholder="Ej: LACH-871, LLL1820..."></div>
+          <div><label>Pozo</label><input type="text" id="f-pozo" placeholder="Ej: LACH-871, LLL1820..." onchange="chequearPozoNuevo()"></div>
         </div>
+        <div id="f-coord-box" class="coord-box" style="display:none"></div>
         <div class="r3">
           <div><label>Operadora</label>
             <select id="f-op">
@@ -378,22 +418,7 @@
             </select>
           </div>
           <div><label>Estado operación</label>
-            <select id="f-estado">
-              <option value="perforando">Perforando</option>
-              <option value="entubando">Entubando</option>
-              <option value="dtm">DTM</option>
-              <option value="monta-equipo">Monta Equipo</option>
-              <option value="walking">Walking</option>
-              <option value="tiempo-muerto">Tiempo muerto</option>
-              <option value="armando-bha">Armando BHA</option>
-              <option value="bajando-herramienta">Bajando Herramienta</option>
-              <option value="sacando-herramienta">Sacando Herramienta</option>
-              <option value="controla-pozo">Controla Pozo</option>
-              <option value="parado-por-problemas">Parado por Problemas</option>
-              <option value="cementando">Cementando</option>
-              <option value="circulando">Circulando</option>
-              <option value="terminado">Terminado / TD</option>
-            </select>
+            <select id="f-estado"></select>
           </div>
           <div><label>Supervisor</label><input type="text" id="f-sup" placeholder="Nombre"></div>
         </div>
@@ -412,7 +437,13 @@
           <div><label>Horas de perforación (h)</label><input type="number" id="f-hperf" placeholder="Si no hay on-bottom" min="0" step="0.1" oninput="calcAvance()" disabled style="opacity:0.6"></div>
           <div><label id="f-rop-lbl">ROP (m/h)</label><input type="number" id="f-rop" placeholder="auto" readonly style="opacity:0.6;cursor:not-allowed"></div>
         </div>
-        <div style="font-size:11px;color:var(--text3);margin-top:6px">Al cerrar la carrera cargá las horas que tengas: on-bottom y/o de perforación (incluye conexiones, paradas cortas y circulaciones). Si están las dos se guardan ambas; la ROP principal es la on-bottom.</div>
+        <div class="r4">
+          <div><label>Inclinación inicial (°)</label><input type="number" id="f-inc-ini" placeholder="Al iniciar la carrera" min="0" max="180" step="0.01"></div>
+          <div><label>Azimuth inicial (°)</label><input type="number" id="f-azm-ini" min="0" max="360" step="0.01"></div>
+          <div><label>Inclinación final (°)</label><input type="number" id="f-inc-fin" class="f-svy" placeholder="Solo con prof. final" min="0" max="180" step="0.01" disabled style="opacity:0.6"></div>
+          <div><label>Azimuth final (°)</label><input type="number" id="f-azm-fin" class="f-svy" min="0" max="360" step="0.01" disabled style="opacity:0.6"></div>
+        </div>
+        <div style="font-size:11px;color:var(--text3);margin-top:6px">Al iniciar la carrera cargá inclinación y azimuth iniciales. Al cerrarla, el survey final y las horas que tengas: on-bottom y/o de perforación (incluye conexiones, paradas cortas y circulaciones). Si están las dos se guardan ambas; la ROP principal es la on-bottom.</div>
       </div>
 
       <div class="form-card">
@@ -513,29 +544,37 @@
       <div id="rp-editor" style="display:none;margin-top:20px"></div>
     </div>
 
+    <!-- MAPA -->
+    <div id="tab-mapa" class="panel">
+      <div class="mapa-wrap">
+        <div id="mapa"></div>
+        <div class="mapa-side">
+          <div class="form-card">
+            <div class="section-title">Filtros</div>
+            <select id="mp-op" onchange="renderMapa()"><option value="">Todas las operadoras</option></select>
+            <label style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer;color:var(--text)">
+              <input type="checkbox" id="mp-activos" style="width:auto" checked onchange="renderMapa()"> Solo pozos con actividad en los últimos 30 días
+            </label>
+            <div id="mp-count" style="font-size:12px;color:var(--text3);margin-top:8px"></div>
+            <hr class="sep" style="margin:12px 0">
+            <div class="leyenda" id="mp-leyenda"></div>
+          </div>
+          <div class="form-card" id="mp-editor" style="display:none"></div>
+          <div class="form-card">
+            <div class="section-title">Pozos sin coordenadas <span id="mp-sc-n"></span></div>
+            <input type="text" id="mp-sc-q" placeholder="Buscar pozo..." oninput="renderSinCoords()" style="margin-bottom:6px">
+            <div id="mp-sincoords"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- HISTORIAL -->
     <div id="tab-historial" class="panel">
       <div class="hist-filters">
         <input type="text" id="hf-eq" placeholder="Equipo..." oninput="renderHist()" style="width:130px">
         <input type="text" id="hf-pz" placeholder="Pozo..." oninput="renderHist()" style="width:130px">
-        <select id="hf-st" onchange="renderHist()">
-
-          <option value="">Todos los estados</option>
-          <option value="perforando">Perforando</option>
-          <option value="entubando">Entubando</option>
-          <option value="dtm">DTM</option>
-          <option value="monta-equipo">Monta Equipo</option>
-          <option value="walking">Walking</option>
-          <option value="tiempo-muerto">Tiempo muerto</option>
-          <option value="armando-bha">Armando BHA</option>
-          <option value="bajando-herramienta">Bajando Herramienta</option>
-          <option value="sacando-herramienta">Sacando Herramienta</option>
-          <option value="controla-pozo">Controla Pozo</option>
-          <option value="parado-por-problemas">Parado por Problemas</option>
-          <option value="cementando">Cementando</option>
-          <option value="circulando">Circulando</option>
-          <option value="terminado">Terminado / TD</option>
-        </select>
+        <select id="hf-st" onchange="renderHist()"><option value="">Todos los estados</option></select>
         <button class="btn btn-sm" style="margin-left:auto" onclick="exportCSV()">Exportar CSV</button>
       </div>
       <div id="loading-hist" class="loading"><div class="spinner"></div>Cargando...</div>
@@ -671,6 +710,7 @@ function showApp() {
   loadData();
   loadFotos();
   loadDocs();
+  loadPozos();
 }
 
 // ─── DATA ─────────────────────────────────────────────────────────────────────
@@ -701,8 +741,34 @@ function fmtDate(s) {
   return `${day} ${d}/${m}/${y}`;
 }
 
-const stateLabel = { perforando:'Perforando', entubando:'Entubando', aislacion:'Aislación', 'tiempo-muerto':'Tiempo muerto', problema:'Problema', terminado:'Terminado', dtm:'DTM', 'armando-bha':'Armando BHA' };
-const stateBadge = { perforando:'b-perforando', entubando:'b-entubando', aislacion:'b-aislacion', 'tiempo-muerto':'b-tiempo-muerto', problema:'b-problema', terminado:'b-terminado', dtm:'b-tiempo-muerto', 'armando-bha':'b-aislacion' };
+// ─── ESTADOS DE OPERACIÓN (lista única) ─────────────────────────────────────
+// [código guardado en la base, etiqueta, color]. Misma lista y orden que ESTADOS en bot.py:
+// si se agrega un estado allá, agregarlo acá también.
+const ESTADOS = [
+  ['perforando','Perforando','green'], ['entubando','Entubando','blue'],
+  ['st-time-drilling','ST Time Drilling','green'], ['armando-bha','Armando BHA','amber'],
+  ['dtm','DTM','gray'], ['tiempo-muerto','Tiempo muerto','gray'],
+  ['bajando-herramienta','Bajando HTA','blue'], ['sacando-herramienta','Sacando HTA','blue'],
+  ['walking','Walking','gray'], ['monta-equipo','Monta Equipo','gray'],
+  ['controla-pozo','Controla Pozo','red'], ['parado-por-problemas','Problema','red'],
+  ['drillout','Drillout','green'], ['rotando-cemento','Rotando Cemento','green'],
+  ['cementando','Cementando','orange'], ['circulando','Circulando','orange'],
+  ['logging','Logging','gray'], ['desmonta-equipo','Desmonta Equipo','gray'],
+  ['well-testing','Well Testing','gray'], ['ind','IND','gray'],
+  ['terminado','Terminado/TD','term'],
+];
+const stateLabel = Object.fromEntries(ESTADOS.map(([c, l]) => [c, l]));
+stateLabel.aislacion = 'Aislación';   // histórico, ya no se ofrece
+const stateColor = Object.fromEntries(ESTADOS.map(([c, , k]) => [c, k]));
+stateColor.aislacion = 'amber';
+const stateBadge = new Proxy({}, { get: (_, c) => 'b-' + (stateColor[c] || 'gray') });
+const COLOR_HEX = { green:'#2dd4a0', blue:'#4f9cf9', amber:'#f5a623', orange:'#f08a3c', red:'#f56c6c', gray:'#8b90a8', term:'#565c78' };
+function llenarSelectsEstado() {
+  const opts = ESTADOS.map(([c, l]) => `<option value="${c}">${l}</option>`).join('');
+  document.getElementById('f-estado').innerHTML = opts;
+  document.getElementById('hf-st').innerHTML = '<option value="">Todos los estados</option>' + opts;
+}
+document.addEventListener('DOMContentLoaded', llenarSelectsEstado);
 
 // ─── BOARD ───────────────────────────────────────────────────────────────────
 function changeDay(d) {
@@ -753,7 +819,7 @@ function cardHTML(o) {
   const pct = (o.td_plan && o.prof_actual) ? Math.min(100, Math.round(Number(o.prof_actual) / Number(o.td_plan) * 100)) : null;
   const notaLong = o.nota && o.nota.length > 100;
   const bitStr = [o.diam, o.trepano_modelo, o.trepano_serial ? 'S/N: ' + o.trepano_serial : '', o.boquillas].filter(Boolean).join(' · ');
-  return `<div class="ecard st-${o.estado || 'tiempo-muerto'}">
+  return `<div class="ecard c-${stateColor[o.estado] || 'gray'}">
     <div class="ec-top">
       <div>
         <div class="ec-equipo">${o.equipo || '—'}</div>
@@ -773,6 +839,7 @@ function cardHTML(o) {
       ${ropOB(o) !== null ? `<div class="depth-item">ROP OB: <strong>${ropOB(o)} m/h</strong></div>` : ''}
       ${hasHperf(o) ? `<div class="depth-item">Perf: <strong>${Number(o.horas_perforacion)} h</strong></div>` : ''}
       ${ropPerf(o) !== null ? `<div class="depth-item">ROP gral: <strong>${ropPerf(o)} m/h</strong></div>` : ''}
+      ${hasSurvey(o) ? `<div class="depth-item">Inc/Azm: <strong>${txtSurvey(o.inc_ini, o.azm_ini)} → ${txtSurvey(o.inc_fin, o.azm_fin)}</strong></div>` : ''}
     </div>
     ${pct !== null ? `<div class="depth-bar"><div class="depth-fill" style="width:${pct}%"></div></div>` : ''}
     ${bitStr ? `<div class="ec-bit">${bitStr}${o.motor_rss ? ' · ' + o.motor_rss : ''}</div>` : ''}
@@ -827,6 +894,7 @@ function renderHist() {
   ${ropOB(o) !== null ? ` · ROP OB: ${ropOB(o)} m/h` : ''}
   ${hasHperf(o) ? ` · Perf: ${Number(o.horas_perforacion)} h` : ''}
   ${ropPerf(o) !== null ? ` · ROP gral: ${ropPerf(o)} m/h` : ''}
+  ${hasSurvey(o) ? ` · Inc/Azm: ${txtSurvey(o.inc_ini, o.azm_ini)} → ${txtSurvey(o.inc_fin, o.azm_fin)}` : ''}
 </span>
         ${isAdmin() ? `<button class="btn btn-danger btn-sm" style="margin-left:auto" onclick="del('${o.id}');renderHist()">✕</button>` : ''}
       </div>
@@ -853,6 +921,7 @@ function calcAvance() {
   const hperfEl = document.getElementById('f-hperf');
   hperfEl.disabled = !tieneTd;
   hperfEl.style.opacity = tieneTd ? '1' : '0.6';
+  document.querySelectorAll('.f-svy').forEach(el => { el.disabled = !tieneTd; el.style.opacity = tieneTd ? '1' : '0.6'; });
   const r = tieneTd ? ropInfo({ prof_actual: document.getElementById('f-prof').value, ini_turno: document.getElementById('f-ini').value, horas_on_bottom: hobEl.value, horas_perforacion: hperfEl.value }) : null;
   document.getElementById('f-rop').value = r ? r.valor : '';
   document.getElementById('f-rop-lbl').textContent = r ? (r.tipo === 'ob' ? 'ROP on-bottom (m/h)' : 'ROP general (m/h)') : 'ROP (m/h)';
@@ -904,6 +973,7 @@ async function guardar() {
     // Solo se guarda si hay prof. final de carrera
     horas_on_bottom: (document.getElementById('f-td').value && document.getElementById('f-hob').value !== '') ? document.getElementById('f-hob').value : null,
     horas_perforacion: (document.getElementById('f-td').value && document.getElementById('f-hperf').value !== '') ? document.getElementById('f-hperf').value : null,
+    ...surveyForm(),
     trepano_marca: document.getElementById('f-marca').value || null,
     trepano_modelo: document.getElementById('f-modelo').value.trim() || null,
     trepano_serial: document.getElementById('f-serial').value.trim() || null,
@@ -913,9 +983,17 @@ async function guardar() {
     boquillas: document.getElementById('f-boq').value.trim() || null,
     nota: document.getElementById('f-nota').value.trim() || null,
   };
+  const errSvy = validarSurvey(reg);
+  if (errSvy) { msg.className = 'msg err'; msg.textContent = errSvy; return; }
+  const coords = leerCoordForm();
+  if (coords && coords.error) { msg.className = 'msg err'; msg.textContent = coords.error; return; }
   try {
     msg.className = 'msg'; msg.textContent = '';
     await upsertOp(reg);
+    if (coords) {
+      try { await guardarCoordsPozo(pozo, reg.operadora || getOperadora(equipo), coords); }
+      catch(e) { console.error(e); alert('La novedad se guardó, pero no las coordenadas del pozo. Cargalas desde la solapa Mapa.'); }
+    }
     await loadData();
     msg.className = 'msg ok';
     msg.textContent = `✓ Guardado: ${equipo} · ${pozo} · ${fmtDate(reg.fecha)}`;
@@ -942,12 +1020,15 @@ function prefillEdit(o) {
   document.getElementById('f-diam').value = o.diam || '';
   set('f-bha', o.bha_num); set('f-motor', o.motor_rss); set('f-boq', o.boquillas); set('f-nota', o.nota);
   set('f-hob', o.horas_on_bottom); set('f-hperf', o.horas_perforacion);
+  set('f-inc-ini', o.inc_ini); set('f-azm-ini', o.azm_ini); set('f-inc-fin', o.inc_fin); set('f-azm-fin', o.azm_fin);
+  document.getElementById('f-coord-box').style.display = 'none';
   calcAvance();
 }
 
 function limpiar() {
   editingId = null;
-  ['f-pozo','f-sup','f-prof','f-ini','f-avance','f-td','f-hob','f-hperf','f-rop','f-modelo','f-serial','f-bha','f-motor','f-boq','f-nota'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-coord-box').style.display = 'none';
+  ['f-pozo','f-sup','f-prof','f-ini','f-avance','f-td','f-hob','f-hperf','f-rop','f-inc-ini','f-azm-ini','f-inc-fin','f-azm-fin','f-modelo','f-serial','f-bha','f-motor','f-boq','f-nota'].forEach(id => document.getElementById(id).value = '');
   calcAvance();
   document.getElementById('f-equipo').value = '';
   document.getElementById('f-op').value = '';
@@ -968,8 +1049,8 @@ async function del(id) {
 
 function exportCSV() {
   if (!ops.length) { alert('Sin datos'); return; }
-  const cols = ['fecha','equipo','pozo','operadora','estado','supervisor','prof_actual','ini_turno','fin_turno','td_plan','horas_on_bottom','rop_on_bottom','horas_perforacion','rop_general','trepano_marca','trepano_modelo','trepano_serial','diam','bha_num','motor_rss','boquillas','nota'];
-  const headers = ['Fecha','Equipo','Pozo','Operadora','Estado','Supervisor','Prof. actual (m)','Prof. inicio carrera (m)','Avance carrera (m)','Prof. final carrera (m)','Horas on-bottom (h)','ROP on-bottom (m/h)','Horas perforación (h)','ROP general (m/h)','Marca trépano','Modelo trépano','Serial trépano','Diámetro','BHA #','Motor/RSS','Boquillas','Novedad'];
+  const cols = ['fecha','equipo','pozo','operadora','estado','supervisor','prof_actual','ini_turno','fin_turno','td_plan','horas_on_bottom','rop_on_bottom','horas_perforacion','rop_general','inc_ini','azm_ini','inc_fin','azm_fin','trepano_marca','trepano_modelo','trepano_serial','diam','bha_num','motor_rss','boquillas','nota'];
+  const headers = ['Fecha','Equipo','Pozo','Operadora','Estado','Supervisor','Prof. actual (m)','Prof. inicio carrera (m)','Avance carrera (m)','Prof. final carrera (m)','Horas on-bottom (h)','ROP on-bottom (m/h)','Horas perforación (h)','ROP general (m/h)','Inc. inicial (°)','Azm. inicial (°)','Inc. final (°)','Azm. final (°)','Marca trépano','Modelo trépano','Serial trépano','Diámetro','BHA #','Motor/RSS','Boquillas','Novedad'];
   const filas = ops.map(o => ({ ...o, rop_on_bottom: ropOB(o), rop_general: ropPerf(o) }));
   const csv = [headers.join(','), ...filas.map(o => cols.map(k => `"${(o[k] ?? '').toString().replace(/"/g, '""')}"`).join(','))].join('\n');
   const a = document.createElement('a');
@@ -1106,7 +1187,7 @@ function closeModal() {
 }
 
 function openModal(o) {
-  const estados = {perforando:'Perforando',entubando:'Entubando',aislacion:'Aislación','armando-bha':'Armando BHA',dtm:'DTM','tiempo-muerto':'Tiempo muerto','bajando-herramienta':'Bajando HTA','sacando-herramienta':'Sacando HTA',walking:'Walking','monta-equipo':'Monta Equipo','controla-pozo':'Controla Pozo','parado-por-problemas':'Problema',terminado:'Terminado/TD'};
+  const estados = stateLabel;
   const avance = (o.prof_actual !== null && o.prof_actual !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? `+${Number(o.prof_actual) - Number(o.ini_turno)} m` : '—';
   document.getElementById('modal-title').textContent = `${o.equipo} · ${o.pozo || '—'}`;
   document.getElementById('modal-body').innerHTML = `
@@ -1123,6 +1204,9 @@ function openModal(o) {
     <div class="modal-row"><span class="modal-label">Horas perforación</span><span class="modal-val">${hasHperf(o) ? Number(o.horas_perforacion) + ' h' : '—'}</span></div>
     <div class="modal-row"><span class="modal-label">ROP on-bottom</span><span class="modal-val">${ropOB(o) !== null ? ropOB(o) + ' m/h' : '—'}</span></div>
     <div class="modal-row"><span class="modal-label">ROP general</span><span class="modal-val">${ropPerf(o) !== null ? ropPerf(o) + ' m/h' : '—'}</span></div>
+    <div class="modal-row"><span class="modal-label">Inc / Azm inicial</span><span class="modal-val">${txtSurvey(o.inc_ini, o.azm_ini)}</span></div>
+    <div class="modal-row"><span class="modal-label">Inc / Azm final</span><span class="modal-val">${txtSurvey(o.inc_fin, o.azm_fin)}</span></div>
+    ${coordsDePozo(o.pozo) ? `<div class="modal-row"><span class="modal-label">Coordenadas</span><span class="modal-val">${coordsDePozo(o.pozo).lat}, ${coordsDePozo(o.pozo).lon}</span></div>` : ''}
     <hr class="modal-sep">
     <div class="modal-row"><span class="modal-label">Marca</span><span class="modal-val">${o.trepano_marca || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Modelo</span><span class="modal-val">${o.trepano_modelo || '—'}</span></div>
@@ -1139,7 +1223,7 @@ function openModal(o) {
 
 function goTab(t) {
   document.querySelectorAll('.tab').forEach((el, i) => {
-    el.classList.toggle('active', ['tablero','cargar','historial','admin','actores','fotos','docs','reporte'][i] === t);
+    el.classList.toggle('active', ['tablero','cargar','historial','admin','actores','fotos','docs','reporte','mapa'][i] === t);
   });
   document.querySelectorAll('.panel').forEach(el => el.classList.remove('active'));
   document.getElementById('tab-' + t).classList.add('active');
@@ -1150,6 +1234,7 @@ function goTab(t) {
   if (t === 'fotos') { renderFotos(); }
   if (t === 'docs') { renderDocs(); }
   if (t === 'reporte') { initReporte(); }
+  if (t === 'mapa') { initMapa(); }
 }
 
 // ─── DOCUMENTOS ──────────────────────────────────────────────────────────────
@@ -1515,11 +1600,15 @@ function construirCarreras() {
     const dias = Math.round((new Date(f1 + 'T12:00:00') - new Date(f0 + 'T12:00:00')) / 86400000) + 1;
     const serial = ultimo(regs, 'trepano_serial');
     const bhas = [...new Set(regs.map(r => r.bha_num).filter(v => !vacio(v)))];
+    // Survey: el inicial suele estar en el registro que abrió la carrera y el final en el de cierre
+    const regIni = [...regs].reverse().find(r => !vacio(r.inc_ini)) || {};
+    const regFin = [...regs].reverse().find(r => !vacio(r.inc_fin)) || {};
     return {
       key: g.key, sOk: g.sOk, regs,
       pozo: last.pozo, equipo: ultimo(regs, 'equipo'), operadora: ultimo(regs, 'operadora') || getOperadora(last.equipo),
       marca: ultimo(regs, 'trepano_marca'), modelo: ultimo(regs, 'trepano_modelo'), serial: g.sOk ? serial : null, serialRaw: serial,
       diam: ultimo(regs, 'diam'), bha: ultimo(regs, 'bha_num'), bhas, motor: ultimo(regs, 'motor_rss'), boquillas: ultimo(regs, 'boquillas'),
+      incIni: regIni.inc_ini ?? null, azmIni: regIni.azm_ini ?? null, incFin: regFin.inc_fin ?? null, azmFin: regFin.azm_fin ?? null,
       ini: vacio(ini) ? null : Number(ini), out, enCurso, avance, hob: vacio(hob) ? null : Number(hob), horas, hperfN, ropGral, ropTipo: rop !== null ? ropTipo : null, rop, f0, f1, dias,
     };
   });
@@ -2113,6 +2202,7 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Profundidad entrada</td><td>${c.ini !== null ? fmtNum(c.ini) + ' m' : '–'}</td></tr>
       <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
       <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
+      ${!vacio(c.incIni) || !vacio(c.incFin) ? `<tr><td>Inc / Azm</td><td>${txtSurvey(c.incIni, c.azmIni)} → ${txtSurvey(c.incFin, c.azmFin)}</td></tr>` : ''}
     </table></div>
   </div>
   <div class="card"><h2>BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
@@ -2146,6 +2236,7 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Profundidad entrada</td><td>${c.ini !== null ? fmtNum(c.ini) + ' m' : '–'}</td></tr>
       <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
       <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
+      ${!vacio(c.incIni) || !vacio(c.incFin) ? `<tr><td>Inc / Azm</td><td>${txtSurvey(c.incIni, c.azmIni)} → ${txtSurvey(c.incFin, c.azmFin)}</td></tr>` : ''}
     </table>
     <h2 style="margin-top:2.5mm">BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
   </div>
@@ -2159,7 +2250,7 @@ ${land ? `<div class="cuerpo"><div class="col">
     ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
   </div>
 `}
-  <div class="foot"><span>Generado por OPS Diarias · ${fmtRango(today(), today())}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
+  <div class="foot"><span>Generado por OPS Diarias · ${fmtRango(today(), today())}${coordsDePozo(c.pozo) ? ` · Pozo ${esc(c.pozo)}: ${coordsDePozo(c.pozo).lat}, ${coordsDePozo(c.pozo).lon}` : ''}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
 </div></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
   // Con la hoja ya armada se mide el espacio libre y se acomodan las fotos completas
@@ -2192,6 +2283,299 @@ ${land ? `<div class="cuerpo"><div class="col">
     cuerpo.style.gridTemplateColumns = (mejorAncho ? mejorAncho.mmIzq : 122) + 'mm 1fr';
   }
   armarFotos(w.document, cont, items, gap);
+}
+
+
+// ─── SURVEY (inclinación / azimuth por carrera) ──────────────────────────────
+function hasSurvey(o) { return ['inc_ini','azm_ini','inc_fin','azm_fin'].some(k => !vacio(o[k])); }
+function txtSurvey(inc, azm) {
+  if (vacio(inc)) return '—';
+  return Number(inc).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '°' + (vacio(azm) ? '' : ' / ' + Number(azm).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '°');
+}
+// El inicial se carga al abrir la carrera; el final solo con prof. final (como las horas).
+// Al editar se mandan también los vacíos para poder borrarlos; en un alta se omiten.
+function surveyForm() {
+  const tieneTd = document.getElementById('f-td').value !== '';
+  const out = {};
+  [['inc_ini','f-inc-ini'],['azm_ini','f-azm-ini'],['inc_fin','f-inc-fin'],['azm_fin','f-azm-fin']].forEach(([k, id]) => {
+    const val = document.getElementById(id).value;
+    if ((tieneTd || k.endsWith('_ini')) && val !== '') out[k] = Number(val);
+    else if (editingId) out[k] = null;
+  });
+  return out;
+}
+function validarSurvey(r) {
+  for (const k of ['inc_ini','inc_fin']) if (r[k] != null && (r[k] < 0 || r[k] > 180)) return 'La inclinación tiene que estar entre 0° y 180°.';
+  for (const k of ['azm_ini','azm_fin']) if (r[k] != null && (r[k] < 0 || r[k] > 360)) return 'El azimuth tiene que estar entre 0° y 360°.';
+  return null;
+}
+
+// ─── POZOS Y COORDENADAS ─────────────────────────────────────────────────────
+// Tabla `pozos`: una fila por pozo (nombre normalizado igual que el bot: sin
+// acentos, solo A-Z y 0-9). Siempre se guarda lat/lon decimal; si se cargó en
+// Gauss-Krüger quedan también X/Y/faja (POSGAR 2007 / Argentina, EPSG 5343-5345).
+let pozosData = [];
+const pozoNorm = p => String(p || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function loadPozos() {
+  try { pozosData = await sbFetch('GET', 'pozos?borrado=eq.false') || []; }
+  catch(e) { pozosData = []; console.warn('Tabla pozos no disponible (¿falta correr la migración?)', e); }
+}
+function filaPozo(p) { const n = pozoNorm(p); return pozosData.find(x => x.pozo_norm === n) || null; }
+function coordsDePozo(p) {
+  const f = filaPozo(p);
+  return (f && !vacio(f.lat) && !vacio(f.lon)) ? { lat: Number(f.lat), lon: Number(f.lon) } : null;
+}
+
+// Gauss-Krüger → geográficas. Origen de latitudes en el polo sur, meridiano
+// central -72° + 3°·(faja-1), falso este = faja·1.000.000 + 500.000. Elipsoide GRS80.
+function gkAGeo(xNorte, yEste, faja) {
+  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), ep2 = e2 / (1 - e2), e4 = e2 * e2, e6 = e4 * e2;
+  const lon0 = (-72 + 3 * (faja - 1)) * Math.PI / 180;
+  const E = yEste - (faja * 1e6 + 5e5);
+  const M = phi => a * ((1 - e2/4 - 3*e4/64 - 5*e6/256) * phi - (3*e2/8 + 3*e4/32 + 45*e6/1024) * Math.sin(2*phi)
+                 + (15*e4/256 + 45*e6/1024) * Math.sin(4*phi) - (35*e6/3072) * Math.sin(6*phi));
+  const mu = (xNorte + M(-Math.PI / 2)) / (a * (1 - e2/4 - 3*e4/64 - 5*e6/256));
+  const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const phi1 = mu + (3*e1/2 - 27*e1**3/32) * Math.sin(2*mu) + (21*e1**2/16 - 55*e1**4/32) * Math.sin(4*mu)
+             + (151*e1**3/96) * Math.sin(6*mu) + (1097*e1**4/512) * Math.sin(8*mu);
+  const s1 = Math.sin(phi1), c1 = Math.cos(phi1), t1 = Math.tan(phi1);
+  const C1 = ep2 * c1 * c1, T1 = t1 * t1;
+  const N1 = a / Math.sqrt(1 - e2 * s1 * s1), R1 = a * (1 - e2) / Math.pow(1 - e2 * s1 * s1, 1.5);
+  const D = E / N1;
+  const lat = phi1 - (N1 * t1 / R1) * (D*D/2 - (5 + 3*T1 + 10*C1 - 4*C1*C1 - 9*ep2) * D**4/24
+            + (61 + 90*T1 + 298*C1 + 45*T1*T1 - 252*ep2 - 3*C1*C1) * D**6/720);
+  const lon = lon0 + (D - (1 + 2*T1 + C1) * D**3/6 + (5 - 2*C1 + 28*T1 - 3*C1*C1 + 8*ep2 + 24*T1*T1) * D**5/120) / c1;
+  return { lat: lat * 180 / Math.PI, lon: lon * 180 / Math.PI };
+}
+const numAR = v => { let t = String(v ?? '').trim().replace('−', '-'); if ((t.match(/\./g) || []).length > 1 || (t.includes(',') && t.includes('.'))) t = t.replace(/\./g, ''); t = t.replace(',', '.'); return t === '' ? NaN : Number(t); };
+const enArgentina = (lat, lon) => lat >= -56 && lat <= -21 && lon >= -74 && lon <= -52;
+
+// Formulario de coordenadas reutilizable (prefijo: 'fc' en Cargar novedad, 'mc' en Mapa)
+function coordFormHTML(px, f = {}) {
+  const gk = f.sistema === 'gk';
+  return `<div class="r3">
+      <div><label style="margin-top:0">Sistema</label>
+        <select id="${px}-sis" onchange="coordSistema('${px}')">
+          <option value="geo" ${gk ? '' : 'selected'}>Geográficas (lat / long)</option>
+          <option value="gk" ${gk ? 'selected' : ''}>Gauss-Krüger (X / Y)</option>
+        </select></div>
+    </div>
+    <div id="${px}-geo" class="r2" style="${gk ? 'display:none' : ''}">
+      <div><label>Latitud</label><input type="text" id="${px}-lat" placeholder="-38.412345" value="${f.lat ?? ''}" oninput="coordPreview('${px}')"></div>
+      <div><label>Longitud</label><input type="text" id="${px}-lon" placeholder="-68.987654" value="${f.lon ?? ''}" oninput="coordPreview('${px}')"></div>
+    </div>
+    <div id="${px}-gk" class="r3" style="${gk ? '' : 'display:none'}">
+      <div><label>X (norte, m)</label><input type="text" id="${px}-x" placeholder="5736797" value="${f.gk_x ?? ''}" oninput="coordPreview('${px}')"></div>
+      <div><label>Y (este, m)</label><input type="text" id="${px}-y" placeholder="2513598" value="${f.gk_y ?? ''}" oninput="coordPreview('${px}', true)"></div>
+      <div><label>Faja</label><select id="${px}-faja" onchange="coordPreview('${px}')">
+        ${[1,2,3].map(n => `<option value="${n}" ${Number(f.gk_faja || 2) === n ? 'selected' : ''}>Faja ${n}${n === 2 ? ' (Vaca Muerta)' : n === 1 ? ' (oeste)' : ' (este)'}</option>`).join('')}
+      </select></div>
+    </div>
+    <div class="coord-prev" id="${px}-prev"></div>`;
+}
+function coordSistema(px) {
+  const gk = document.getElementById(px + '-sis').value === 'gk';
+  document.getElementById(px + '-geo').style.display = gk ? 'none' : '';
+  document.getElementById(px + '-gk').style.display = gk ? '' : 'none';
+  coordPreview(px);
+}
+// Lee el formulario: null si está vacío, {error} si algo no cierra, o el objeto a guardar.
+function leerCoordForm(px = 'fc') {
+  const sis = document.getElementById(px + '-sis');
+  if (!sis || sis.closest('[style*="display: none"]') || document.getElementById(px === 'fc' ? 'f-coord-box' : 'mp-editor').style.display === 'none') return null;
+  if (sis.value === 'geo') {
+    const la = document.getElementById(px + '-lat').value, lo = document.getElementById(px + '-lon').value;
+    if (la.trim() === '' && lo.trim() === '') return null;
+    let lat = numAR(la), lon = numAR(lo);
+    if (isNaN(lat) || isNaN(lon)) return { error: 'Latitud y longitud tienen que ser números (grados decimales).' };
+    lat = -Math.abs(lat); lon = -Math.abs(lon);   // Argentina: sur y oeste
+    if (!enArgentina(lat, lon)) return { error: 'Las coordenadas caen fuera de Argentina. Revisalas.' };
+    return { lat: +lat.toFixed(6), lon: +lon.toFixed(6), sistema: 'geo', gk_x: null, gk_y: null, gk_faja: null };
+  }
+  const xs = document.getElementById(px + '-x').value, ys = document.getElementById(px + '-y').value;
+  if (xs.trim() === '' && ys.trim() === '') return null;
+  let x = numAR(xs), y = numAR(ys);
+  if (isNaN(x) || isNaN(y)) return { error: 'X e Y tienen que ser números en metros.' };
+  if (y > 4e6 && x < 4e6) [x, y] = [y, x];   // venían invertidos
+  const faja = Number(document.getElementById(px + '-faja').value);
+  if (Math.abs(y - (faja * 1e6 + 5e5)) > 4e5) return { error: `Con la faja ${faja}, Y debería rondar ${(faja * 1e6 + 5e5).toLocaleString('es-AR')} m. Revisá Y o la faja.` };
+  const g = gkAGeo(x, y, faja);
+  if (!enArgentina(g.lat, g.lon)) return { error: 'Con esos valores el punto cae fuera de Argentina. Revisá X / Y.' };
+  return { lat: +g.lat.toFixed(6), lon: +g.lon.toFixed(6), sistema: 'gk', gk_x: x, gk_y: y, gk_faja: faja };
+}
+function coordPreview(px, desdeY) {
+  const prev = document.getElementById(px + '-prev'); if (!prev) return;
+  if (desdeY && document.getElementById(px + '-sis').value === 'gk') {
+    const y = numAR(document.getElementById(px + '-y').value), fj = Math.floor(y / 1e6);
+    if (fj >= 1 && fj <= 3) document.getElementById(px + '-faja').value = String(fj);
+  }
+  const r = leerCoordForm(px);
+  if (!r) { prev.textContent = ''; return; }
+  if (r.error) { prev.innerHTML = `<span style="color:var(--amber)">${esc(r.error)}</span>`; return; }
+  prev.innerHTML = `→ ${r.lat}, ${r.lon}${r.sistema === 'gk' ? ' (POSGAR 2007)' : ''} · <a href="https://maps.google.com/?q=${r.lat},${r.lon}" target="_blank" style="color:var(--accent)">ver en Google Maps ↗</a>`;
+}
+
+// Pozo nuevo (sin registros previos y sin coordenadas cargadas) → pedir coordenadas
+function chequearPozoNuevo() {
+  const box = document.getElementById('f-coord-box');
+  const pozo = document.getElementById('f-pozo').value.trim();
+  const n = pozoNorm(pozo);
+  const existe = n && (ops.some(o => pozoNorm(o.pozo) === n) || coordsDePozo(pozo));
+  if (!n || existe || editingId) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  box.innerHTML = `<div class="section-title" style="color:var(--amber)">🆕 Pozo nuevo — coordenadas (opcional)</div>` + coordFormHTML('fc');
+}
+
+async function guardarCoordsPozo(pozo, operadora, c, pisar = false) {
+  const fila = filaPozo(pozo);
+  const datos = { lat: c.lat, lon: c.lon, sistema: c.sistema, gk_x: c.gk_x, gk_y: c.gk_y, gk_faja: c.gk_faja, cargado_por: currentUser };
+  if (fila) {
+    if (!vacio(fila.lat) && !pisar) return;
+    await sbFetch('PATCH', `pozos?id=eq.${fila.id}`, { ...datos, updated_at: new Date().toISOString() });
+  } else {
+    await sbFetch('POST', 'pozos', { ...datos, pozo, pozo_norm: pozoNorm(pozo), operadora: operadora || null });
+  }
+  await loadPozos();
+}
+
+// ─── MAPA ────────────────────────────────────────────────────────────────────
+let mapa = null, capaPozos = null, mapaListo = null;
+const DIAS_ACTIVO = 30;
+function cargarLeaflet() {
+  if (window.L) return Promise.resolve();
+  if (mapaListo) return mapaListo;
+  mapaListo = new Promise((ok, mal) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet';
+    css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+    js.onload = ok; js.onerror = mal; document.head.appendChild(js);
+  });
+  return mapaListo;
+}
+async function initMapa() {
+  try { await cargarLeaflet(); }
+  catch(e) { document.getElementById('mapa').innerHTML = '<div class="no-data">No se pudo cargar el mapa (sin conexión con el servidor de mapas).</div>'; return; }
+  await loadPozos();
+  if (!mapa) {
+    mapa = L.map('mapa', { zoomControl: true }).setView([-38.5, -68.8], 8);
+    const oscuro = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' });
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' });
+    const calles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    oscuro.addTo(mapa);
+    L.control.layers({ 'Oscuro': oscuro, 'Satélite': sat, 'Calles': calles }, {}, { position: 'topright' }).addTo(mapa);
+    L.control.scale({ imperial: false }).addTo(mapa);
+    capaPozos = L.layerGroup().addTo(mapa);
+    document.getElementById('mp-leyenda').innerHTML = [['green','Perforando / drillout'],['blue','Entubando / maniobras'],['amber','Armando BHA'],['orange','Cementando / circulando'],['red','Problema / control'],['gray','DTM / otros'],['term','Terminado']]
+      .map(([k, l]) => `<span style="--c:${COLOR_HEX[k]}">${l}</span>`).join('') + `<span style="--c:${COLOR_HEX.gray};opacity:.55">Sin actividad &gt; ${DIAS_ACTIVO} d</span>`;
+    let primera = true;
+    mapa._ajustar = () => { if (primera) { primera = false; return true; } return false; };
+  }
+  const sel = document.getElementById('mp-op'), val = sel.value;
+  const opsList = [...new Set([...ops.map(o => o.operadora), ...pozosData.map(p => p.operadora)].filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">Todas las operadoras</option>' + opsList.map(o => `<option>${esc(o)}</option>`).join('');
+  if (val) sel.value = val;
+  setTimeout(() => mapa.invalidateSize(), 50);
+  renderMapa();
+  renderSinCoords();
+}
+// Último registro de cada pozo (por nombre normalizado)
+function ultimoPorPozo() {
+  const ult = {};
+  ops.forEach(o => {
+    const n = pozoNorm(o.pozo); if (!n) return;
+    const k = (o.fecha || '') + (o.created_at || '');
+    if (!ult[n] || k > ult[n]._k) ult[n] = { ...o, _k: k };
+  });
+  return ult;
+}
+function diasDesde(fecha) { return Math.round((new Date(today() + 'T12:00:00') - new Date(fecha + 'T12:00:00')) / 86400000); }
+function renderMapa() {
+  if (!mapa) return;
+  const op = document.getElementById('mp-op').value;
+  const soloActivos = document.getElementById('mp-activos').checked;
+  const ult = ultimoPorPozo();
+  const puntos = pozosData.filter(p => !vacio(p.lat) && !vacio(p.lon)).map(p => {
+    const u = ult[p.pozo_norm] || null;
+    const dias = u ? diasDesde(u.fecha) : null;
+    return { p, u, dias, activo: dias !== null && dias <= DIAS_ACTIVO, operadora: (u && u.operadora) || p.operadora, lat: Number(p.lat), lon: Number(p.lon) };
+  }).filter(x => (!op || x.operadora === op) && (!soloActivos || x.activo));
+  // Agrupar pozos de una misma locación (PAD): a menos de ~60 m entre sí
+  const grupos = [];
+  puntos.sort((a, b) => (b.u ? b.u._k : '').localeCompare(a.u ? a.u._k : '')).forEach(x => {
+    const g = grupos.find(g => Math.abs(g.lat - x.lat) < 0.0006 && Math.abs(g.lon - x.lon) < 0.0008);
+    g ? g.items.push(x) : grupos.push({ lat: x.lat, lon: x.lon, items: [x] });
+  });
+  capaPozos.clearLayers();
+  grupos.forEach(g => {
+    const top = g.items[0];   // el de actividad más reciente define el color
+    const color = COLOR_HEX[top.u ? (stateColor[top.u.estado] || 'gray') : 'gray'];
+    const tam = g.items.length > 1 ? 22 : 14;
+    const icon = L.divIcon({ className: '', iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2],
+      html: `<div class="mk ${top.activo ? '' : 'inactivo'}" style="width:${tam}px;height:${tam}px;background:${color}">${g.items.length > 1 ? g.items.length : ''}</div>` });
+    L.marker([g.lat, g.lon], { icon, title: g.items.map(x => x.p.pozo).join(', ') })
+      .bindPopup(g.items.map(popupPozo).join('<div class="pp-sep"></div>'), { maxWidth: 300 })
+      .addTo(capaPozos);
+  });
+  document.getElementById('mp-count').textContent = `${puntos.length} pozo${puntos.length !== 1 ? 's' : ''} en el mapa · ${grupos.length} locaci${grupos.length !== 1 ? 'ones' : 'ón'}`;
+  if (grupos.length && mapa._ajustar()) mapa.fitBounds(L.latLngBounds(grupos.map(g => [g.lat, g.lon])).pad(0.15), { maxZoom: 12 });
+}
+function popupPozo(x) {
+  const u = x.u;
+  const bit = u ? [u.diam, u.trepano_modelo, u.trepano_serial ? 'S/N ' + u.trepano_serial : ''].filter(Boolean).join(' · ') : '';
+  return `<div class="pp-pozo">${esc(x.p.pozo)}</div>
+    <div class="pp-row">${esc(x.operadora || '—')}${u ? ' · ' + esc(u.equipo || '') : ''}</div>
+    ${u ? `<div class="pp-row"><span class="badge ${stateBadge[u.estado]}">${esc(stateLabel[u.estado] || u.estado || '—')}</span>
+      ${!vacio(u.prof_actual) ? ` · <b>${fmtNum(u.prof_actual)} m</b>` : ''}</div>
+      <div class="pp-row">Último registro: ${fmtDate(u.fecha)}${x.dias ? ` (hace ${x.dias} d)` : ' (hoy)'}</div>
+      ${bit ? `<div class="pp-row" style="font-family:var(--mono);font-size:11px">${esc(bit)}</div>` : ''}` : '<div class="pp-row">Sin novedades cargadas</div>'}
+    <div class="pp-row" style="font-family:var(--mono);font-size:11px">${x.lat}, ${x.lon}${x.p.sistema === 'gk' ? ` · GK f${x.p.gk_faja}: ${fmtNum(x.p.gk_x)} / ${fmtNum(x.p.gk_y)}` : ''}</div>
+    <div style="margin-top:6px;display:flex;gap:6px">
+      <a class="btn btn-sm" href="https://maps.google.com/?q=${x.lat},${x.lon}" target="_blank" style="text-decoration:none">Google Maps ↗</a>
+      ${isAdmin() ? `<button class="btn btn-sm" onclick="editarCoords('${encodeURIComponent(x.p.pozo)}')">✎ Editar</button>` : ''}
+    </div>`;
+}
+function renderSinCoords() {
+  const q = pozoNorm(document.getElementById('mp-sc-q').value);
+  const ult = ultimoPorPozo();
+  const lista = Object.values(ult).filter(u => !coordsDePozo(u.pozo) && (!q || pozoNorm(u.pozo).includes(q)))
+    .sort((a, b) => b._k.localeCompare(a._k));
+  document.getElementById('mp-sc-n').textContent = `(${lista.length})`;
+  const cont = document.getElementById('mp-sincoords');
+  if (!lista.length) { cont.innerHTML = '<div style="font-size:12px;color:var(--text3)">Todos los pozos tienen coordenadas 👍</div>'; return; }
+  cont.innerHTML = lista.slice(0, 60).map(u => `<div class="sc-row">
+      <div><div style="font-family:var(--mono)">${esc(u.pozo)}</div><div style="color:var(--text3);font-size:11px">${esc(u.equipo || '')} · ${esc(u.operadora || '')} · ${fmtCorta(u.fecha)}</div></div>
+      <button class="btn btn-sm" onclick="editarCoords('${encodeURIComponent(u.pozo)}')">📍 Cargar</button></div>`).join('')
+    + (lista.length > 60 ? `<div style="font-size:11px;color:var(--text3);margin-top:6px">Mostrando 60 de ${lista.length}. Usá el buscador.</div>` : '');
+}
+function editarCoords(pozoEnc) {
+  const pozo = decodeURIComponent(pozoEnc);
+  const f = filaPozo(pozo) || {};
+  const ed = document.getElementById('mp-editor');
+  ed.style.display = '';
+  ed.dataset.pozo = pozo;
+  ed.innerHTML = `<div class="section-title">Coordenadas · <span style="color:var(--text);font-family:var(--mono)">${esc(pozo)}</span></div>
+    <div id="mc-msg" class="msg"></div>
+    ${coordFormHTML('mc', f)}
+    <div class="form-actions"><button class="btn btn-primary btn-sm" onclick="guardarCoordsMapa()">💾 Guardar</button>
+      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('mp-editor').style.display='none'">Cancelar</button></div>`;
+  coordPreview('mc');
+  ed.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (mapa) mapa.closePopup();
+}
+async function guardarCoordsMapa() {
+  const ed = document.getElementById('mp-editor'), pozo = ed.dataset.pozo, msg = document.getElementById('mc-msg');
+  const c = leerCoordForm('mc');
+  if (!c) { msg.className = 'msg err'; msg.textContent = 'Completá las coordenadas.'; return; }
+  if (c.error) { msg.className = 'msg err'; msg.textContent = c.error; return; }
+  const fila = filaPozo(pozo);
+  if (fila && !vacio(fila.lat) && !isAdmin()) { msg.className = 'msg err'; msg.textContent = 'Este pozo ya tiene coordenadas: solo el admin puede cambiarlas.'; return; }
+  const u = ultimoPorPozo()[pozoNorm(pozo)];
+  try {
+    await guardarCoordsPozo(pozo, u ? u.operadora : null, c, true);
+    ed.style.display = 'none';
+    renderMapa(); renderSinCoords();
+    mapa.setView([c.lat, c.lon], Math.max(mapa.getZoom(), 13));
+  } catch(e) { console.error(e); msg.className = 'msg err'; msg.textContent = 'Error al guardar. ¿Se corrió la migración de la tabla pozos?'; }
 }
 
 // ─── INIT ────────────────────────────────────────────────────────────────────
