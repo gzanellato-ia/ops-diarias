@@ -597,6 +597,7 @@
       <div class="hist-filters">
         <input type="text" id="hf-eq" placeholder="Equipo..." oninput="renderHist()" style="width:130px">
         <input type="text" id="hf-pz" placeholder="Pozo..." oninput="renderHist()" style="width:130px">
+        <input type="text" id="hf-tr" placeholder="Trépano: serial / modelo..." oninput="renderHist()" style="width:210px">
         <select id="hf-st" onchange="renderHist()"><option value="">Todos los estados</option></select>
         <button class="btn btn-sm" style="margin-left:auto" onclick="exportCSV()">Exportar CSV</button>
       </div>
@@ -888,12 +889,15 @@ function renderHist() {
   const eq = (document.getElementById('hf-eq').value || '').toLowerCase();
   const pz = (document.getElementById('hf-pz').value || '').toLowerCase();
   const st = document.getElementById('hf-st').value;
+  // Trépano: busca en serial y modelo ignorando guiones/espacios (SP-5639 = sp5639)
+  const tr = normSerial(document.getElementById('hf-tr').value);
   const loading = document.getElementById('loading-hist');
   const list = document.getElementById('hist-list');
   const filtered = ops.filter(o => {
     if (eq && !(o.equipo || '').toLowerCase().includes(eq)) return false;
     if (pz && !(o.pozo || '').toLowerCase().includes(pz)) return false;
     if (st && o.estado !== st) return false;
+    if (tr && !normSerial(o.trepano_serial).includes(tr) && !normSerial(o.trepano_modelo).includes(tr)) return false;
     return true;
   });
   loading.style.display = 'none';
