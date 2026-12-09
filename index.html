@@ -3002,6 +3002,14 @@ function pivotXML(filas) {
 
 function filasCarreras() {
   construirCarreras();
+  const vistos = {};
+  const conId = c => {
+    const [y, m, d] = c.f0.split('-');
+    let id = [c.pozo, c.diam, c.modelo || '?', c.serial, `${d}/${m}/${y.slice(2)}`].filter(Boolean).join(' · ');
+    vistos[id] = (vistos[id] || 0) + 1;
+    if (vistos[id] > 1) id += ` (${vistos[id]})`;
+    return { ...c, carreraId: id };
+  };
   return repCarreras.filter(c => c.serialRaw || c.modelo).sort((a, b) => normTxt(a.pozo).localeCompare(normTxt(b.pozo)) || a.f0.localeCompare(b.f0)).map(c => ({
     ...c,
     area: areaDePozo(c.pozo),
@@ -3010,7 +3018,7 @@ function filasCarreras() {
     estadoC: c.enCurso ? 'En curso' : 'Cerrada',
     ropOB: c.ropTipo === 'ob' ? c.rop : null,
     ropG: c.ropGral !== null ? c.ropGral : (c.ropTipo === 'perf' ? c.rop : null),
-  }));
+  })).map(conId);
 }
 
 // ─── SOLAPA "GRÁFICO" ────────────────────────────────────────────────────────
@@ -3021,17 +3029,25 @@ function filasCarreras() {
 // Funciona en cualquier Excel desde 2010 (no usa FILTRAR ni matrices dinámicas).
 const GRAF = 'Gráfico', qG = `'${GRAF}'!`;
 const GR_FILA_DATOS = 31;                // primera fila de la tabla que alimenta el gráfico
-const GR_POZOS = [3, 22];                // filas de "Agregar pozos" (D) y "Quitar pozos" (E)
-const MARCAS_GRAF = [['SLB', '0014DC'], ['Baker Hughes', '00A651'], ['Ulterra', '6E6E6E'], ['NOV', 'F28C28'], ['Halliburton', 'E2231A'], ['Otra', 'BFBFBF']];
+const GR_POZOS = [3, 27];                // filas de las listas "Agregar" (D) y "Quitar" (E): pozos o carreras
+const GR = { op: '$B$3', area: '$B$4', diam: '$B$5', desde: '$B$6', hasta: '$B$7', n: '$B$8', tit: '$B$9' };   // celdas de control
+const MARCAS_GRAF = [['SLB', '0014DC'], ['Baker Hughes', '018374'], ['Ulterra', '6E6E6E'], ['NOV', 'F28C28'], ['Halliburton', 'CC0000'], ['Otra', 'BFBFBF']];
 
 // Columnas con fórmulas que se agregan a "Carreras" (fuera del rango de la tabla dinámica)
 function colsCarrGraf() {
-  const L = k => colLetra(iC(k)), LE = colLetra(COLS_CARR.length);
+  const L = k => colLetra(iC(k));
+  const nC = COLS_CARR.length, LID = colLetra(nC), LE = colLetra(nC + 1);
+  const g = c => qG + GR[c];
   const [p0, p1] = GR_POZOS;
+  const enLista = (col, celda) => `COUNTIF(${qG}$${col}$${p0}:$${col}$${p1},${celda})`;
   return [
-    { k: '_entra', t: 'En gráfico (1/0)', tipo: 'f', w: 10, fx: r => `IF(AND(OR(${qG}$B$3="(Todas)",${L('operadora')}${r}=${qG}$B$3),`
-      + `OR(${qG}$B$5="(Todos)",${L('diam')}${r}=${qG}$B$5),COUNTIF(${qG}$E$${p0}:$E$${p1},${L('pozo')}${r})=0,`
-      + `OR(AND(${qG}$B$4<>"(Todas)",${L('area')}${r}=${qG}$B$4),COUNTIF(${qG}$D$${p0}:$D$${p1},${L('pozo')}${r})>0)),1,0)` },
+    { k: 'carreraId', t: 'Carrera (para el gráfico)', w: 40 },
+    // Quitar (pozo o carrera) manda; una carrera agregada entra siempre; si no, filtros + (área o pozo agregado)
+    { k: '_entra', t: 'En gráfico (1/0)', tipo: 'f', w: 10, fx: r => `IF(${enLista('E', L('pozo') + r)}+${enLista('E', LID + r)}>0,0,`
+      + `IF(${enLista('D', LID + r)}>0,1,IF(AND(OR(${g('op')}="(Todas)",${L('operadora')}${r}=${g('op')}),`
+      + `OR(${g('diam')}="(Todos)",${L('diam')}${r}=${g('diam')}),`
+      + `OR(${g('desde')}="",${L('f1')}${r}>=${g('desde')}),OR(${g('hasta')}="",${L('f0')}${r}<=${g('hasta')}),`
+      + `OR(AND(${g('area')}<>"(Todas)",${L('area')}${r}=${g('area')}),${enLista('D', L('pozo') + r)}>0)),1,0)))` },
     { k: '_orden', t: 'N° en gráfico', tipo: 'f', w: 10, fx: r => `IF(${LE}${r}=1,COUNTIF(${LE}$2:${LE}${r},1),"")` },
   ];
 }
@@ -3039,11 +3055,12 @@ function colsCarrGraf() {
 function graficoXML(carr) {
   const n = carr.length, F0 = GR_FILA_DATOS, F1 = F0 + Math.max(n, 1) - 1;
   const rng = k => `Carreras!$${colLetra(iC(k))}$2:$${colLetra(iC(k))}$${n + 1}`;
-  const LN = colLetra(COLS_CARR.length + 1), rngN = `Carreras!$${LN}$2:$${LN}$${n + 1}`;
+  const LN = colLetra(COLS_CARR.length + 2), rngN = `Carreras!$${LN}$2:$${LN}$${n + 1}`;
   const uniq = k => [...new Set(carr.map(c => c[k]).filter(v => !vacio(v)).map(String))];
   const alfa = (a, b) => a.localeCompare(b, 'es', { numeric: true });
   const listas = [['(Todas)', ...uniq('operadora').sort(alfa)], ['(Todas)', ...uniq('area').sort(alfa)],
-    ['(Todos)', ...uniq('diam').sort((a, b) => Number(diamDecimal(a)) - Number(diamDecimal(b)))], uniq('pozo').sort(alfa)];
+    ['(Todos)', ...uniq('diam').sort((a, b) => Number(diamDecimal(a)) - Number(diamDecimal(b)))],
+    [...uniq('pozo'), ...uniq('carreraId')].sort(alfa)];   // cada pozo seguido de sus carreras
   // Arranca mostrando el área y el diámetro de la carrera más reciente
   const ultima = carr.reduce((m, c) => (!m || c.f1 > m.f1) ? c : m, null) || {};
 
@@ -3053,15 +3070,20 @@ function graficoXML(carr) {
   const fx = (ref, f, s) => put(ref, celdaXML(ref, f, 'f', s));
   txt('A1', 'Gráfico de carreras', 6);
   [['Operadora', '(Todas)'], ['Área', ultima.area || '(Todas)'], ['Diámetro', ultima.diam || '(Todos)']].forEach(([k, v], i) => { txt('A' + (3 + i), k, 4); txt('B' + (3 + i), v, 5); });
-  txt('A6', 'Carreras en el gráfico', 4); fx('B6', `COUNT(${rngN})`, 4);
-  txt('A7', 'Título', 4);
-  fx('B7', `IF(B4="(Todas)","Pozos elegidos","Área "&B4)&IF(B5="(Todos)",""," · "&B5)&IF(B3="(Todas)",""," · "&B3)`);
-  txt('D2', 'Agregar pozos', 1); txt('E2', 'Quitar pozos', 1);
+  txt('A6', 'Desde (fecha)', 4); put('B6', '<c r="B6" s="7"/>');
+  txt('A7', 'Hasta (fecha)', 4); put('B7', '<c r="B7" s="7"/>');
+  txt('A8', 'Carreras en el gráfico', 4); fx('B8', `COUNT(${rngN})`, 4);
+  txt('A9', 'Título', 4);
+  const fechaTxt = c => `DAY(${c})&"/"&MONTH(${c})&"/"&YEAR(${c})`;   // sin TEXTO(): el formato depende del idioma de Excel
+  fx('B9', `IF(B4="(Todas)","Carreras elegidas","Área "&B4)&IF(B5="(Todos)",""," · "&B5)&IF(B3="(Todas)",""," · "&B3)`
+    + `&IF(AND(B6="",B7=""),""," · "&IF(B6="","hasta "&${fechaTxt('B7')},IF(B7="","desde "&${fechaTxt('B6')},${fechaTxt('B6')}&" al "&${fechaTxt('B7')})))`);
+  txt('D2', 'Agregar (pozo o carrera)', 1); txt('E2', 'Quitar (pozo o carrera)', 1);
   for (let r = GR_POZOS[0]; r <= GR_POZOS[1]; r++) { put('D' + r, `<c r="D${r}" s="5"/>`); put('E' + r, `<c r="E${r}" s="5"/>`); }
-  ['Cómo usarlo:', '1. Elegí Operadora, Área y Diámetro', '    en las celdas amarillas.', '2. "Agregar pozos": suma pozos de',
-    '    cualquier área (ej. LLLc1764).', '3. "Quitar pozos": saca los que no van.', '4. Área en (Todas): solo se grafican',
-    '    los pozos agregados.', '', 'Barras: inicio → final de carrera,', '    color según la marca.',
-    'Línea negra: ROP on-bottom.', 'Línea gris: ROP general (eje derecho).'].forEach((t, i) => t && txt('A' + (9 + i), t, i ? 0 : 4));
+  ['Cómo usarlo:', '1. Elegí Operadora, Área, Diámetro', '    y fechas en las celdas amarillas', '    (fechas vacías = sin límite).',
+    '2. "Agregar": un pozo suma sus carreras', '    que cumplen diámetro y fechas; una', '    carrera puntual entra siempre.',
+    '3. "Quitar": saca un pozo entero o', '    una carrera puntual.', '4. Área en (Todas): solo se grafica', '    lo que agregues.', '',
+    'Barras: inicio → final de carrera,', '    color según la marca.',
+    'Línea negra: ROP on-bottom.', 'Línea gris: ROP general (eje derecho).'].forEach((t, i) => t && txt('A' + (11 + i), t, i ? 0 : 4));
 
   const cab = ['N°', 'Etiqueta', 'Pozo', 'Diámetro', 'Marca', 'Modelo', 'Inicio (m)', 'Final (m)', 'Avance (m)', 'ROP OB (m/h)', 'ROP gral (m/h)', ...MARCAS_GRAF.map(([m]) => m)];
   cab.forEach((t, i) => txt(colLetra(i) + (F0 - 1), t, 1));
@@ -3071,7 +3093,7 @@ function graficoXML(carr) {
     const t = k => `IF($A${r}="","",IFERROR(INDEX(${rng(k)},${m})&"",""))`;
     const num = k => `IF($A${r}="","",IFERROR(INDEX(${rng(k)},${m}),""))`;
     const pos = k => `IF($A${r}="",NA(),IFERROR(1/(1/INDEX(${rng(k)},${m})),NA()))`;   // vacío o 0 → #N/A (sin punto en la línea)
-    fx('A' + r, `IF(ROW()-${F0 - 1}<=$B$6,ROW()-${F0 - 1},"")`);
+    fx('A' + r, `IF(ROW()-${F0 - 1}<=${GR.n},ROW()-${F0 - 1},"")`);
     fx('B' + r, `IF(C${r}="","",C${r}&CHAR(10)&D${r}&CHAR(10)&F${r})`);
     fx('C' + r, t('pozo')); fx('D' + r, t('diam')); fx('E' + r, t('marca')); fx('F' + r, t('modelo'));
     fx('G' + r, num('ini')); fx('H' + r, num('out')); fx('I' + r, num('avance'));
@@ -3092,9 +3114,9 @@ function graficoXML(carr) {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>
 <sheetFormatPr defaultRowHeight="15"/>
-<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="10" customWidth="1"/><col min="4" max="5" width="16" customWidth="1"/><col min="6" max="17" width="11" customWidth="1"/></cols>
+<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="10" customWidth="1"/><col min="4" max="5" width="42" customWidth="1"/><col min="6" max="17" width="11" customWidth="1"/></cols>
 <sheetData>${sheetData}</sheetData>
-<dataValidations count="5">${dv('B3', lv('A', listas[0]))}${dv('B4', lv('B', listas[1]))}${dv('B5', lv('C', listas[2]))}${dv(`D${p0}:D${p1}`, lv('D', listas[3]))}${dv(`E${p0}:E${p1}`, lv('D', listas[3]))}</dataValidations>
+<dataValidations count="6">${dv('B3', lv('A', listas[0]))}<dataValidation type="date" operator="greaterThan" allowBlank="1" showErrorMessage="1" errorTitle="Fecha no válida" error="Escribí una fecha (ej. 1/3/2025)." sqref="B6:B7"><formula1>1</formula1></dataValidation>${dv('B4', lv('B', listas[1]))}${dv('B5', lv('C', listas[2]))}${dv(`D${p0}:D${p1}`, lv('D', listas[3]))}${dv(`E${p0}:E${p1}`, lv('D', listas[3]))}</dataValidations>
 <drawing r:id="rId1"/>
 </worksheet>`;
   const largo = Math.max(...listas.map(l => l.length));
@@ -3103,11 +3125,24 @@ function graficoXML(carr) {
 <sheetData>${Array.from({ length: largo }, (_, i) => `<row r="${i + 1}">${listas.map((l, j) => l[i] !== undefined ? celdaXML(colLetra(j) + (i + 1), l[i], 's') : '').join('')}</row>`).join('')}</sheetData>
 </worksheet>`;
   // Rangos dinámicos (alto = cantidad de carreras elegidas)
-  const din = col => `OFFSET(${qG}$${col}$${F0},0,0,MAX(1,${qG}$B$6),1)`;
+  const din = col => `OFFSET(${qG}$${col}$${F0},0,0,MAX(1,${qG}${GR.n}),1)`;
   const nombres = { grfCat: din('B'), grfIni: din('G'), grfOB: din('J'), grfGral: din('K') };
   MARCAS_GRAF.forEach((_, j) => { nombres['grfM' + j] = din(colLetra(11 + j)); });
-  const t = ultima.area ? `Área ${ultima.area}${ultima.diam ? ' · ' + ultima.diam : ''}` : 'Pozos elegidos';
-  return { hoja, hojaListas, nombres, chart: chartGraficoXML(t), drawing: drawingGraficoXML() };
+  const t = ultima.area ? `Área ${ultima.area}${ultima.diam ? ' · ' + ultima.diam : ''}` : 'Carreras elegidas';
+  return { hoja, hojaListas, nombres, chart: chartGraficoXML(t), drawing: drawingGraficoXML(), leyenda: leyendaGraficoXML() };
+}
+
+// Leyenda propia del gráfico: solo las dos ROP
+function leyendaGraficoXML() {
+  const run = (t, col, extra = '') => `<a:r><a:rPr lang="es-AR" sz="1100"${extra}><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:latin typeface="Calibri"/></a:rPr><a:t>${t}</a:t></a:r>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:userShapes xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+<cdr:relSizeAnchor xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"><cdr:from><cdr:x>0.2</cdr:x><cdr:y>0.935</cdr:y></cdr:from><cdr:to><cdr:x>0.8</cdr:x><cdr:y>0.995</cdr:y></cdr:to>
+<cdr:sp macro="" textlink=""><cdr:nvSpPr><cdr:cNvPr id="2" name="Leyenda ROP"/><cdr:cNvSpPr txBox="1"/></cdr:nvSpPr>
+<cdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></cdr:spPr>
+<cdr:txBody><a:bodyPr vertOverflow="overflow" horzOverflow="overflow" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/><a:lstStyle/>
+<a:p><a:pPr algn="ctr"/>${run('━━●━━', '000000', ' b="1"')}${run('  ROP on-bottom (m/h)', '262626')}${run('          ', '262626')}${run('- - ○ - -', 'A6A6A6', ' b="1"')}${run('  ROP general (m/h)', '7F7F7F')}</a:p>
+</cdr:txBody></cdr:sp></cdr:relSizeAnchor></c:userShapes>`;
 }
 
 function drawingGraficoXML() {
@@ -3129,7 +3164,7 @@ function chartGraficoXML(tituloIni) {
   const flags = v => `<c:showLegendKey val="0"/><c:showVal val="${v}"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
   const cat = `<c:cat><c:strRef><c:f>${f('grfCat')}</c:f></c:strRef></c:cat>`;
   const val = nm => `<c:val><c:numRef><c:f>${f(nm)}</c:f></c:numRef></c:val>`;
-  const titulo = t => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="0"/></a:pPr><a:r><a:rPr lang="es-AR" sz="1200" b="0"/><a:t>${t}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  const titulo = t => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1380" b="0"/></a:pPr><a:r><a:rPr lang="es-AR" sz="1380" b="0"/><a:t>${t}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
   const base = `<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>Inicio</c:v></c:tx><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val="0"/>${cat}${val('grfIni')}</c:ser>`;
   const barras = MARCAS_GRAF.map(([m, col], j) => `<c:ser><c:idx val="${j + 1}"/><c:order val="${j + 1}"/><c:tx><c:v>${xEsc(m)}</c:v></c:tx><c:spPr>${relleno(col)}</c:spPr><c:invertIfNegative val="0"/>
 <c:dLbls><c:numFmt formatCode="#,##0;;;" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txPr(1000, j === 5 ? '262626' : 'FFFFFF', 1)}<c:dLblPos val="inEnd"/>${flags(1)}</c:dLbls>${cat}${val('grfM' + j)}</c:ser>`).join('');
@@ -3144,22 +3179,23 @@ ${cat}${val(nm)}<c:smooth val="0"/></c:ser>`;
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <c:lang val="es-AR"/><c:roundedCorners val="0"/>
 <c:chart>
-<c:title><c:tx><c:strRef><c:f>${qG}$B$7</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${xEsc(tituloIni)}</c:v></c:pt></c:strCache></c:strRef></c:tx><c:overlay val="0"/>${txPr(1400, '0B1A6B', 1)}</c:title><c:autoTitleDeleted val="0"/>
-<c:plotArea><c:layout/>
+<c:title><c:tx><c:strRef><c:f>${qG}${GR.tit}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${xEsc(tituloIni)}</c:v></c:pt></c:strCache></c:strRef></c:tx><c:overlay val="0"/>${txPr(1680, '0014DC', 1)}</c:title><c:autoTitleDeleted val="0"/>
+<c:plotArea><c:layout><c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="0.075"/><c:y val="0.22"/><c:w val="0.85"/><c:h val="0.67"/></c:manualLayout></c:layout>
 <c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>${base}${barras}<c:gapWidth val="35"/><c:overlap val="100"/><c:axId val="101"/><c:axId val="102"/></c:barChart>
 <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
 ${linea(7, 'ROP on-bottom (m/h)', 'grfOB', '000000', 28575, '', 't', '000000', 1200, 1, '000000')}
 ${linea(8, 'ROP general (m/h)', 'grfGral', 'A6A6A6', 19050, 'sysDash', 'b', '7F7F7F', 900, 0, 'D9D9D9')}
 <c:marker val="1"/><c:axId val="103"/><c:axId val="104"/></c:lineChart>
-<c:catAx><c:axId val="101"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(1100, '262626', 1)}<c:crossAx val="102"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
+<c:catAx><c:axId val="101"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(1100, '404040', 1)}<c:crossAx val="102"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
 <c:valAx><c:axId val="102"/><c:scaling><c:orientation val="maxMin"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350">${relleno('E7E7E7')}</a:ln></c:spPr></c:majorGridlines>${titulo('Profundidad (m)')}<c:numFmt formatCode="#,##0" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(1100, '404040')}<c:crossAx val="101"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>
 <c:catAx><c:axId val="103"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="104"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
 <c:valAx><c:axId val="104"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="r"/>${titulo('ROP (m/h)')}<c:numFmt formatCode="0" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(1100, '404040')}<c:crossAx val="103"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>
 <c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>
-<c:legend><c:legendPos val="b"/>${[0, 1, 2, 3, 4, 5, 6].map(i => `<c:legendEntry><c:idx val="${i}"/><c:delete val="1"/></c:legendEntry>`).join('')}<c:overlay val="0"/>${txPr(900, '262626')}</c:legend>
+
 <c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>
 <c:spPr>${relleno('FFFFFF')}<a:ln><a:noFill/></a:ln></c:spPr>
 <c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="es-AR"/></a:p></c:txPr>
+<c:userShapes r:id="rId1"/>
 <c:extLst><c:ext uri="{56B9EC1D-385E-4148-901F-78D8002777C0}" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart"><c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="1"/></c16r3:dataDisplayOptions16></c:ext></c:extLst>
 </c:chartSpace>`;
 }
@@ -3188,6 +3224,7 @@ async function exportExcel() {
 <Override PartName="/xl/worksheets/sheet5.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>
 <Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>
+<Override PartName="/xl/drawings/drawing2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chartshapes+xml"/>
 <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 <Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>
 <Override PartName="/xl/pivotCache/pivotCacheRecords1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/>
@@ -3217,7 +3254,7 @@ async function exportExcel() {
 <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B1A6B"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`);
   archivo('xl/worksheets/sheet1.xml', hojaXML(COLS_HIST, hist));
@@ -3234,6 +3271,9 @@ async function exportExcel() {
   archivo('xl/drawings/_rels/drawing1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/chart" Target="../charts/chart1.xml"/></Relationships>`);
   archivo('xl/charts/chart1.xml', gr.chart);
+  archivo('xl/charts/_rels/chart1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/chartUserShapes" Target="../drawings/drawing2.xml"/></Relationships>`);
+  archivo('xl/drawings/drawing2.xml', gr.leyenda);
   archivo('xl/pivotTables/_rels/pivotTable1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>`);
   archivo('xl/pivotCache/pivotCacheDefinition1.xml', pv.definicion);
