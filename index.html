@@ -3022,7 +3022,7 @@ function filasCarreras() {
 const GRAF = 'Gráfico', qG = `'${GRAF}'!`;
 const GR_FILA_DATOS = 31;                // primera fila de la tabla que alimenta el gráfico
 const GR_POZOS = [3, 22];                // filas de "Agregar pozos" (D) y "Quitar pozos" (E)
-const MARCAS_GRAF = [['SLB', '0014DC'], ['Baker Hughes', '00A651'], ['Ulterra', '404040'], ['NOV', 'F28C28'], ['Halliburton', 'E2231A'], ['Otra', 'BFBFBF']];
+const MARCAS_GRAF = [['SLB', '0014DC'], ['Baker Hughes', '00A651'], ['Ulterra', '6E6E6E'], ['NOV', 'F28C28'], ['Halliburton', 'E2231A'], ['Otra', 'BFBFBF']];
 
 // Columnas con fórmulas que se agregan a "Carreras" (fuera del rango de la tabla dinámica)
 function colsCarrGraf() {
@@ -3077,8 +3077,8 @@ function graficoXML(carr) {
     fx('G' + r, num('ini')); fx('H' + r, num('out')); fx('I' + r, num('avance'));
     fx('J' + r, pos('ropOB'), 3); fx('K' + r, pos('ropG'), 3);
     MARCAS_GRAF.forEach(([mk], j) => fx(colLetra(11 + j) + r, j < 5
-      ? `IF(OR($A${r}="",$E${r}<>"${mk}"),NA(),$I${r})`
-      : `IF(OR($A${r}="",ISNUMBER(MATCH($E${r},${marcas5},0))),NA(),$I${r})`));
+      ? `IF(OR($A${r}="",$E${r}<>"${mk}"),"",$I${r})`
+      : `IF(OR($A${r}="",ISNUMBER(MATCH($E${r},${marcas5},0))),"",$I${r})`));
   }
   const filas = {};
   Object.keys(celdas).forEach(ref => { const r = Number(ref.replace(/^[A-Z]+/, '')); (filas[r] = filas[r] || []).push(ref); });
@@ -3129,10 +3129,10 @@ function chartGraficoXML(tituloIni) {
   const flags = v => `<c:showLegendKey val="0"/><c:showVal val="${v}"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
   const cat = `<c:cat><c:strRef><c:f>${f('grfCat')}</c:f></c:strRef></c:cat>`;
   const val = nm => `<c:val><c:numRef><c:f>${f(nm)}</c:f></c:numRef></c:val>`;
-  const titulo = t => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000" b="0"/></a:pPr><a:r><a:rPr lang="es-AR" sz="1000" b="0"/><a:t>${t}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  const titulo = t => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="0"/></a:pPr><a:r><a:rPr lang="es-AR" sz="1200" b="0"/><a:t>${t}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
   const base = `<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>Inicio</c:v></c:tx><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val="0"/>${cat}${val('grfIni')}</c:ser>`;
   const barras = MARCAS_GRAF.map(([m, col], j) => `<c:ser><c:idx val="${j + 1}"/><c:order val="${j + 1}"/><c:tx><c:v>${xEsc(m)}</c:v></c:tx><c:spPr>${relleno(col)}</c:spPr><c:invertIfNegative val="0"/>
-<c:dLbls><c:numFmt formatCode="#,##0" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txPr(1000, j === 5 ? '262626' : 'FFFFFF', 1)}<c:dLblPos val="inEnd"/>${flags(1)}</c:dLbls>${cat}${val('grfM' + j)}</c:ser>`).join('');
+<c:dLbls><c:numFmt formatCode="#,##0;;;" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txPr(1000, j === 5 ? '262626' : 'FFFFFF', 1)}<c:dLblPos val="inEnd"/>${flags(1)}</c:dLbls>${cat}${val('grfM' + j)}</c:ser>`).join('');
   const linea = (idx, nombre, nm, col, ancho, guion, pos, txtCol, sz, b, borde) => `<c:ser><c:idx val="${idx}"/><c:order val="${idx}"/><c:tx><c:v>${nombre}</c:v></c:tx>
 <c:spPr><a:ln w="${ancho}" cap="rnd">${relleno(col)}${guion ? `<a:prstDash val="${guion}"/>` : ''}<a:round/></a:ln></c:spPr>
 <c:marker><c:symbol val="circle"/><c:size val="${b ? 7 : 5}"/><c:spPr>${relleno('FFFFFF')}<a:ln w="15875">${relleno(col)}</a:ln></c:spPr></c:marker>
@@ -3148,18 +3148,19 @@ ${cat}${val(nm)}<c:smooth val="0"/></c:ser>`;
 <c:plotArea><c:layout/>
 <c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>${base}${barras}<c:gapWidth val="35"/><c:overlap val="100"/><c:axId val="101"/><c:axId val="102"/></c:barChart>
 <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
-${linea(7, 'ROP on-bottom (m/h)', 'grfOB', '000000', 28575, '', 't', '000000', 1000, 1, '000000')}
+${linea(7, 'ROP on-bottom (m/h)', 'grfOB', '000000', 28575, '', 't', '000000', 1200, 1, '000000')}
 ${linea(8, 'ROP general (m/h)', 'grfGral', 'A6A6A6', 19050, 'sysDash', 'b', '7F7F7F', 900, 0, 'D9D9D9')}
 <c:marker val="1"/><c:axId val="103"/><c:axId val="104"/></c:lineChart>
-<c:catAx><c:axId val="101"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(900, '262626', 1)}<c:crossAx val="102"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
-<c:valAx><c:axId val="102"/><c:scaling><c:orientation val="maxMin"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350">${relleno('E7E7E7')}</a:ln></c:spPr></c:majorGridlines>${titulo('Profundidad (m)')}<c:numFmt formatCode="#,##0" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(900, '404040')}<c:crossAx val="101"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>
+<c:catAx><c:axId val="101"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(1100, '262626', 1)}<c:crossAx val="102"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
+<c:valAx><c:axId val="102"/><c:scaling><c:orientation val="maxMin"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350">${relleno('E7E7E7')}</a:ln></c:spPr></c:majorGridlines>${titulo('Profundidad (m)')}<c:numFmt formatCode="#,##0" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(1100, '404040')}<c:crossAx val="101"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>
 <c:catAx><c:axId val="103"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="104"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
-<c:valAx><c:axId val="104"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="r"/>${titulo('ROP (m/h)')}<c:numFmt formatCode="0" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(900, '404040')}<c:crossAx val="103"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>
+<c:valAx><c:axId val="104"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="r"/>${titulo('ROP (m/h)')}<c:numFmt formatCode="0" sourceLinked="0"/><c:${eje}${lineaEje('A6A6A6')}${txPr(1100, '404040')}<c:crossAx val="103"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>
 <c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>
-<c:legend><c:legendPos val="b"/><c:legendEntry><c:idx val="0"/><c:delete val="1"/></c:legendEntry><c:overlay val="0"/>${txPr(900, '262626')}</c:legend>
+<c:legend><c:legendPos val="b"/>${[0, 1, 2, 3, 4, 5, 6].map(i => `<c:legendEntry><c:idx val="${i}"/><c:delete val="1"/></c:legendEntry>`).join('')}<c:overlay val="0"/>${txPr(900, '262626')}</c:legend>
 <c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>
 <c:spPr>${relleno('FFFFFF')}<a:ln><a:noFill/></a:ln></c:spPr>
 <c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="es-AR"/></a:p></c:txPr>
+<c:extLst><c:ext uri="{56B9EC1D-385E-4148-901F-78D8002777C0}" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart"><c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="1"/></c16r3:dataDisplayOptions16></c:ext></c:extLst>
 </c:chartSpace>`;
 }
 
