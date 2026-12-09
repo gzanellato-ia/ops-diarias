@@ -856,9 +856,10 @@ function cardHTML(o) {
       </div>
     </div>
     <div class="ec-depths">
-      ${(o.prof_actual !== null && o.prof_actual !== undefined) ? `<div class="depth-item">Prof: <strong>${Number(o.prof_actual).toLocaleString()} m</strong></div>` : ''}
+      ${(o.td_plan !== null && o.td_plan !== undefined)
+        ? `<div class="depth-item">Final: <strong>${Number(o.td_plan).toLocaleString()} m</strong></div>`
+        : (o.prof_actual !== null && o.prof_actual !== undefined) ? `<div class="depth-item">Alcanzada: <strong>${Number(o.prof_actual).toLocaleString()} m</strong></div>` : ''}
       ${metros !== null && metros > 0 ? `<div class="depth-item">Hoy: <strong>+${metros} m</strong></div>` : ''}
-      ${(o.td_plan !== null && o.td_plan !== undefined) ? `<div class="depth-item">TD: <strong>${Number(o.td_plan).toLocaleString()} m</strong>${pct !== null ? ` <span style="color:var(--text3)">${pct}%</span>` : ''}</div>` : ''}
       ${o.bha_num ? `<div class="depth-item">BHA <strong>#${o.bha_num}</strong></div>` : ''}
       ${hasHob(o) ? `<div class="depth-item">On-btm: <strong>${Number(o.horas_on_bottom)} h</strong></div>` : ''}
       ${ropOB(o) !== null ? `<div class="depth-item">ROP OB: <strong>${ropOB(o)} m/h</strong></div>` : ''}
