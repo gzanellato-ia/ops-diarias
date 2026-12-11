@@ -258,6 +258,17 @@
   .coord-box { border:1px dashed var(--amber); border-radius: var(--r); padding:12px; margin-top:12px; }
   .coord-prev { font-size:12px; color:var(--text2); margin-top:8px; font-family:var(--mono); }
 
+  /* FECHAS: el calendario nativo queda oculto; se muestra la fecha como 11/dic/2026 */
+  .fecha-wrap { position: relative; display: inline-flex; align-items: stretch; gap: 4px; }
+  .fecha-wrap.full { display: flex; width: 100%; }
+  .fecha-wrap input.fecha-oculta { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; padding: 0; border: none; }
+  .fecha-btn { flex: 1; text-align: left; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r); color: var(--text); font-family: var(--mono); font-size: 13px; padding: 7px 10px; cursor: pointer; white-space: nowrap; transition: border-color 0.15s; }
+  .fecha-btn:hover { border-color: var(--accent); }
+  .fecha-btn.vacia { color: var(--text3); }
+  .fecha-btn.sm { font-size: 12px; padding: 4px 10px; }
+  .fecha-x { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 13px; padding: 0 4px; }
+  .fecha-x:hover { color: var(--red); }
+
   @media (max-width: 900px) {
     .mapa-wrap { grid-template-columns: 1fr; }
     #mapa { height: 60vh; }
@@ -758,13 +769,65 @@ async function loadData() {
 // ─── UTILS ───────────────────────────────────────────────────────────────────
 function today() { return new Date().toLocaleString('sv-SE', {timeZone: 'America/Argentina/Buenos_Aires'}).split(' ')[0]; }
 function toISO(d) { return d.toISOString().split('T')[0]; }
+// ─── FORMATO DE FECHAS (único en toda la app) ────────────────────────────────
+// En la base se guarda siempre ISO (2026-12-11). En pantalla, reporte y Excel: 11/dic/2026.
+const MESES_MIN = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function fmtF(s, conAnio = true) {
+  if (!s) return '—';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s));
+  if (!m) return String(s);
+  return `${m[3]}/${MESES_MIN[Number(m[2]) - 1]}` + (conAnio ? `/${m[1]}` : '');
+}
 function fmtDate(s) {
   if (!s) return '—';
-  const [y, m, d] = s.split('-');
   const days = ['dom','lun','mar','mié','jue','vie','sáb'];
-  const day = days[new Date(s + 'T12:00:00').getDay()];
-  return `${day} ${d}/${m}/${y}`;
+  const day = days[new Date(String(s).slice(0, 10) + 'T12:00:00').getDay()];
+  return `${day} ${fmtF(s)}`;
 }
+
+// Los <input type="date"> muestran el formato del idioma del navegador (mm/dd en inglés).
+// Se ocultan y en su lugar va un botón con la fecha en 11/dic/2026 que abre el mismo calendario.
+// El .value del input se sigue usando igual (ISO); el botón se actualiza solo al cambiarlo.
+function fechaBonita(id, { soloIcono = false, borrable = false, chico = false, full = false } = {}) {
+  const inp = document.getElementById(id);
+  if (!inp || inp._bonita) return;
+  inp._bonita = true;
+  const wrap = document.createElement('span');
+  wrap.className = 'fecha-wrap' + (full ? ' full' : '');
+  if (inp.style.width && inp.style.width !== 'auto') wrap.style.width = inp.style.width;
+  inp.parentNode.insertBefore(wrap, inp);
+  wrap.appendChild(inp);
+  inp.classList.add('fecha-oculta');
+  inp.tabIndex = -1;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'fecha-btn' + (chico ? ' sm' : '');
+  btn.title = inp.title || 'Elegir fecha';
+  wrap.appendChild(btn);
+  let x = null;
+  if (borrable) {
+    x = document.createElement('button');
+    x.type = 'button'; x.className = 'fecha-x'; x.textContent = '✕'; x.title = 'Quitar fecha';
+    x.addEventListener('click', () => { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); });
+    wrap.appendChild(x);
+  }
+  const pinta = () => {
+    btn.textContent = soloIcono ? '📅' : (inp.value ? fmtF(inp.value) : 'dd/mmm/aaaa') + ' 📅';
+    btn.classList.toggle('vacia', !inp.value && !soloIcono);
+    if (x) x.style.display = inp.value ? '' : 'none';
+  };
+  const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  Object.defineProperty(inp, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); pinta(); } });
+  inp.addEventListener('input', pinta);
+  inp.addEventListener('change', pinta);
+  btn.addEventListener('click', () => { try { inp.showPicker(); } catch(e) { inp.focus(); inp.click(); } });
+  pinta();
+}
+document.addEventListener('DOMContentLoaded', () => {
+  fechaBonita('nav-picker', { soloIcono: true, chico: true });
+  fechaBonita('f-fecha', { full: true });
+  fechaBonita('fd-fecha', { borrable: true, chico: true });
+});
 
 // ─── ESTADOS DE OPERACIÓN (lista única) ─────────────────────────────────────
 // [código guardado en la base, etiqueta, color]. Misma lista y orden que ESTADOS en bot.py:
@@ -1175,7 +1238,7 @@ function renderFotos() {
       <div class="foto-card" id="fcard-${f.id}">
         <img src="${f.url}" loading="lazy" onclick="openLightbox('${gKey}', ${i})" alt="Foto ${i+1}" style="cursor:zoom-in">
         <div class="foto-meta">
-          <div class="foto-info">${f.subida_por || ''} · ${f.fecha || ''}</div>
+          <div class="foto-info">${f.subida_por || ''} · ${f.fecha ? fmtF(f.fecha) : ''}</div>
           ${isAdmin() ? `<button class="btn-foto-del" onclick="document.getElementById('fconf-${f.id}').classList.add('show')" title="Borrar foto">✕</button>` : ''}
         </div>
         ${isAdmin() ? `<div class="del-confirm" id="fconf-${f.id}">
@@ -1220,7 +1283,7 @@ function openModal(o) {
   const avance = (o.prof_actual !== null && o.prof_actual !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? `+${Number(o.prof_actual) - Number(o.ini_turno)} m` : '—';
   document.getElementById('modal-title').textContent = `${o.equipo} · ${o.pozo || '—'}`;
   document.getElementById('modal-body').innerHTML = `
-    <div class="modal-row"><span class="modal-label">Fecha</span><span class="modal-val">${o.fecha || '—'}</span></div>
+    <div class="modal-row"><span class="modal-label">Fecha</span><span class="modal-val">${fmtDate(o.fecha)}</span></div>
     <div class="modal-row"><span class="modal-label">Operadora</span><span class="modal-val">${o.operadora || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Estado</span><span class="modal-val">${estados[o.estado] || o.estado || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Supervisor</span><span class="modal-val">${o.supervisor || '—'}</span></div>
@@ -1318,7 +1381,7 @@ function renderDocs() {
     const equiposHtml = Object.entries(equiposObj).map(([eq, docs]) => {
       const items = docs.map(d => {
         const esPDF = d.tipo_archivo === 'pdf';
-        const fecha = d.fecha || '';
+        const fecha = d.fecha ? fmtF(d.fecha) : '';
         const subido = d.subida_por || '';
         const preview = esPDF
           ? `<a href="${d.url}" target="_blank" class="btn btn-sm" style="font-size:11px;padding:3px 10px;display:inline-block;margin-top:8px">Abrir PDF ↗</a>`
@@ -1589,14 +1652,12 @@ function calcTFA(boq) {
   return ok ? Math.round(tfa * 1000) / 1000 : null;
 }
 
-const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-function fmtCorta(s) { const [y,m,d] = s.split('-'); return `${Number(d)} ${MESES[Number(m)-1]}`; }
+// Corta (sin año): 11/dic · Rango: 03/dic – 11/dic/2026 (el año se repite solo si cambia)
+function fmtCorta(s) { return fmtF(s, false); }
 function fmtRango(a, b) {
-  const [ya,ma,da] = a.split('-'), [yb,mb,db] = b.split('-');
-  if (a === b) return `${Number(da)} ${MESES[ma-1]} ${ya}`;
-  if (ya === yb && ma === mb) return `${Number(da)}–${Number(db)} ${MESES[ma-1]} ${ya}`;
-  if (ya === yb) return `${Number(da)} ${MESES[ma-1]} – ${Number(db)} ${MESES[mb-1]} ${ya}`;
-  return `${Number(da)} ${MESES[ma-1]} ${ya} – ${Number(db)} ${MESES[mb-1]} ${yb}`;
+  if (a === b) return fmtF(a);
+  if (String(a).slice(0, 4) === String(b).slice(0, 4)) return `${fmtF(a, false)} – ${fmtF(b)}`;
+  return `${fmtF(a)} – ${fmtF(b)}`;
 }
 
 function construirCarreras() {
@@ -2292,7 +2353,7 @@ ${land ? `<div class="cuerpo"><div class="col">
     ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
   </div>
 `}
-  <div class="foot"><span>Generado por OPS Diarias · ${fmtRango(today(), today())}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
+  <div class="foot"><span>Generado por OPS Diarias · ${fmtF(today())}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
 </div></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
   // Con la hoja ya armada se mide el espacio libre y se acomodan las fotos completas
@@ -3004,8 +3065,7 @@ function filasCarreras() {
   construirCarreras();
   const vistos = {};
   const conId = c => {
-    const [y, m, d] = c.f0.split('-');
-    let id = [c.pozo, c.diam, c.modelo || '?', c.serial, `${d}/${m}/${y.slice(2)}`].filter(Boolean).join(' · ');
+    let id = [c.pozo, c.diam, c.modelo || '?', c.serial, fmtF(c.f0)].filter(Boolean).join(' · ');
     vistos[id] = (vistos[id] || 0) + 1;
     if (vistos[id] > 1) id += ` (${vistos[id]})`;
     return { ...c, carreraId: id };
@@ -3074,7 +3134,8 @@ function graficoXML(carr) {
   txt('A7', 'Hasta (fecha)', 4); put('B7', '<c r="B7" s="7"/>');
   txt('A8', 'Carreras en el gráfico', 4); fx('B8', `COUNT(${rngN})`, 4);
   txt('A9', 'Título', 4);
-  const fechaTxt = c => `DAY(${c})&"/"&MONTH(${c})&"/"&YEAR(${c})`;   // sin TEXTO(): el formato depende del idioma de Excel
+  // 11/dic/2026 sin TEXTO() (su formato depende del idioma de Excel)
+  const fechaTxt = c => `IF(DAY(${c})<10,"0","")&DAY(${c})&"/"&CHOOSE(MONTH(${c}),${MESES_MIN.map(m => `"${m}"`).join(',')})&"/"&YEAR(${c})`;
   fx('B9', `IF(B4="(Todas)","Carreras elegidas","Área "&B4)&IF(B5="(Todos)",""," · "&B5)&IF(B3="(Todas)",""," · "&B3)`
     + `&IF(AND(B6="",B7=""),""," · "&IF(B6="","hasta "&${fechaTxt('B7')},IF(B7="","desde "&${fechaTxt('B6')},${fechaTxt('B6')}&" al "&${fechaTxt('B7')})))`);
   txt('D2', 'Agregar (pozo o carrera)', 1); txt('E2', 'Quitar (pozo o carrera)', 1);
@@ -3116,7 +3177,7 @@ function graficoXML(carr) {
 <sheetFormatPr defaultRowHeight="15"/>
 <cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="10" customWidth="1"/><col min="4" max="5" width="42" customWidth="1"/><col min="6" max="17" width="11" customWidth="1"/></cols>
 <sheetData>${sheetData}</sheetData>
-<dataValidations count="6">${dv('B3', lv('A', listas[0]))}<dataValidation type="date" operator="greaterThan" allowBlank="1" showErrorMessage="1" errorTitle="Fecha no válida" error="Escribí una fecha (ej. 1/3/2025)." sqref="B6:B7"><formula1>1</formula1></dataValidation>${dv('B4', lv('B', listas[1]))}${dv('B5', lv('C', listas[2]))}${dv(`D${p0}:D${p1}`, lv('D', listas[3]))}${dv(`E${p0}:E${p1}`, lv('D', listas[3]))}</dataValidations>
+<dataValidations count="6">${dv('B3', lv('A', listas[0]))}<dataValidation type="date" operator="greaterThan" allowBlank="1" showErrorMessage="1" errorTitle="Fecha no válida" error="Escribí una fecha válida (ej. 11-dic-2026)." sqref="B6:B7"><formula1>1</formula1></dataValidation>${dv('B4', lv('B', listas[1]))}${dv('B5', lv('C', listas[2]))}${dv(`D${p0}:D${p1}`, lv('D', listas[3]))}${dv(`E${p0}:E${p1}`, lv('D', listas[3]))}</dataValidations>
 <drawing r:id="rId1"/>
 </worksheet>`;
   const largo = Math.max(...listas.map(l => l.length));
@@ -3249,12 +3310,12 @@ async function exportExcel() {
 </Relationships>`);
   archivo('xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
+<numFmts count="2"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="[$-2C0A]dd/mmm/yyyy"/></numFmts>
 <fonts count="4"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF0B1A6B"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="15"/><color rgb="FF0B1A6B"/><name val="Calibri"/><family val="2"/></font></fonts>
 <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B1A6B"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/></cellXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="165" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`);
   archivo('xl/worksheets/sheet1.xml', hojaXML(COLS_HIST, hist));
