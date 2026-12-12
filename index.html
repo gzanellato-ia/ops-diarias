@@ -480,12 +480,13 @@
               <option>13½"</option><option>16"</option><option>17½"</option><option>26"</option>
             </select>
           </div>
-          <div><label>BHA #</label><input type="number" id="f-bha" placeholder="1" min="1"></div>
         </div>
-        <div class="r2">
-          <div><label>Motor / RSS</label><input type="text" id="f-motor" placeholder="VorteX + Clink + ImPulse"></div>
+        <div class="r4">
           <div><label>Boquillas</label><input type="text" id="f-boq" placeholder="3x9 + 2x10"></div>
+          <div><label>BHA # (automático)</label><input type="number" id="f-bha" placeholder="auto" readonly tabindex="-1" style="opacity:0.6;cursor:not-allowed" title="Se calcula solo: cuenta los BHA del pozo por sección (diámetro). Cada BHA se cierra cargando la prof. final, aunque no haya perforado."></div>
+          <div style="grid-column:span 2"><label>BHA</label><input type="text" id="f-motor" placeholder="VorteX + Clink + ImPulse"></div>
         </div>
+        <div style="font-size:11px;color:var(--text3);margin-top:6px">El BHA # se numera solo por pozo y sección. Para que cuente bien, cada BHA se cierra con su prof. final, aunque no haya perforado (ej: problema en la bajada → prof. final = prof. de inicio).</div>
       </div>
 
       <div class="form-card">
@@ -970,7 +971,7 @@ function renderHist() {
   if (!filtered.length) { list.innerHTML = '<div style="text-align:center;padding:2rem;color:var(--text3)">Sin resultados</div>'; return; }
   list.innerHTML = filtered.map(o => {
     const metros = (o.fin_turno !== null && o.fin_turno !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? Number(o.fin_turno) - Number(o.ini_turno) : null;
-    const bitStr = [o.diam, o.trepano_modelo, o.trepano_serial ? 'S/N:' + o.trepano_serial : '', o.motor_rss, o.boquillas].filter(Boolean).join(' · ');
+    const bitStr = [o.diam, o.trepano_modelo, o.trepano_serial ? 'S/N:' + o.trepano_serial : '', o.boquillas, o.motor_rss].filter(Boolean).join(' · ');
     return `<div class="hrow">
       <div class="hrow-top">
         <span class="hrow-date">${fmtDate(o.fecha)}</span>
@@ -1052,6 +1053,10 @@ async function guardar() {
   const pozo = document.getElementById('f-pozo').value.trim();
   if (!equipo) { msg.className = 'msg err'; msg.textContent = 'El equipo es obligatorio.'; return; }
   if (!pozo) { msg.className = 'msg err'; msg.textContent = 'El pozo es obligatorio.'; return; }
+  // Al cerrar la carrera sin prof. actual, la prof. actual es la final (así el BHA # cuenta el cierre)
+  if (document.getElementById('f-td').value !== '' && document.getElementById('f-prof').value === '') {
+    document.getElementById('f-prof').value = document.getElementById('f-td').value;
+  }
   const reg = {
     fecha: document.getElementById('f-fecha').value,
     equipo, pozo,
@@ -1070,7 +1075,6 @@ async function guardar() {
     trepano_modelo: document.getElementById('f-modelo').value.trim() || null,
     trepano_serial: document.getElementById('f-serial').value.trim() || null,
     diam: document.getElementById('f-diam').value || null,
-    bha_num: document.getElementById('f-bha').value || null,
     motor_rss: document.getElementById('f-motor').value.trim() || null,
     boquillas: document.getElementById('f-boq').value.trim() || null,
     nota: document.getElementById('f-nota').value.trim() || null,
@@ -1141,8 +1145,8 @@ async function del(id) {
 
 function exportCSV() {
   if (!ops.length) { alert('Sin datos'); return; }
-  const cols = ['fecha','equipo','pozo','operadora','estado','supervisor','prof_actual','ini_turno','fin_turno','td_plan','horas_on_bottom','rop_on_bottom','horas_perforacion','rop_general','inc_ini','azm_ini','inc_fin','azm_fin','trepano_marca','trepano_modelo','trepano_serial','diam','bha_num','motor_rss','boquillas','nota'];
-  const headers = ['Fecha','Equipo','Pozo','Operadora','Estado','Supervisor','Prof. actual (m)','Prof. inicio carrera (m)','Avance carrera (m)','Prof. final carrera (m)','Horas on-bottom (h)','ROP on-bottom (m/h)','Horas perforación (h)','ROP general (m/h)','Inc. inicial (°)','Azm. inicial (°)','Inc. final (°)','Azm. final (°)','Marca trépano','Modelo trépano','Serial trépano','Diámetro','BHA #','Motor/RSS','Boquillas','Novedad'];
+  const cols = ['fecha','equipo','pozo','operadora','estado','supervisor','prof_actual','ini_turno','fin_turno','td_plan','horas_on_bottom','rop_on_bottom','horas_perforacion','rop_general','inc_ini','azm_ini','inc_fin','azm_fin','trepano_marca','trepano_modelo','trepano_serial','diam','boquillas','bha_num','motor_rss','nota'];
+  const headers = ['Fecha','Equipo','Pozo','Operadora','Estado','Supervisor','Prof. actual (m)','Prof. inicio carrera (m)','Avance carrera (m)','Prof. final carrera (m)','Horas on-bottom (h)','ROP on-bottom (m/h)','Horas perforación (h)','ROP general (m/h)','Inc. inicial (°)','Azm. inicial (°)','Inc. final (°)','Azm. final (°)','Marca trépano','Modelo trépano','Serial trépano','Diámetro','Boquillas','BHA #','BHA','Novedad'];
   const filas = ops.map(o => ({ ...o, rop_on_bottom: ropOB(o), rop_general: ropPerf(o) }));
   const csv = [headers.join(','), ...filas.map(o => cols.map(k => `"${(o[k] ?? '').toString().replace(/"/g, '""')}"`).join(','))].join('\n');
   const a = document.createElement('a');
@@ -1304,9 +1308,9 @@ function openModal(o) {
     <div class="modal-row"><span class="modal-label">Modelo</span><span class="modal-val">${o.trepano_modelo || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Serial</span><span class="modal-val">${o.trepano_serial || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Diámetro</span><span class="modal-val">${o.diam || '—'}</span></div>
-    <div class="modal-row"><span class="modal-label">BHA #</span><span class="modal-val">${o.bha_num || '—'}</span></div>
-    <div class="modal-row"><span class="modal-label">Motor / RSS</span><span class="modal-val">${o.motor_rss || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Boquillas</span><span class="modal-val">${o.boquillas || '—'}</span></div>
+    <div class="modal-row"><span class="modal-label">BHA #</span><span class="modal-val">${o.bha_num || '—'}</span></div>
+    <div class="modal-row"><span class="modal-label">BHA</span><span class="modal-val">${o.motor_rss || '—'}</span></div>
     ${o.nota ? `<hr class="modal-sep"><div class="modal-label" style="margin-bottom:6px">Novedad</div><div class="modal-nota">${o.nota.replace(/\n/g,'<br>')}</div>` : ''}
   `;
   document.getElementById('modal-overlay').classList.add('open');
@@ -2306,7 +2310,7 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Inc / Azm final</td><td>${vacio(c.incFin) ? '–' : txtSurvey(c.incFin, c.azmFin)}</td></tr>
     </table></div>
   </div>
-  <div class="card"><h2>BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
+  <div class="card"><h2>BHA</h2><div class="bha">${v(c.motor)}</div></div>
   <div class="card nov"><h2>Novedades</h2><div class="timeline">
       ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha)}</span><span class="p">${!vacio(r.prof_actual) ? fmtNum(r.prof_actual) + ' m' : ''}</span><span class="t">${esc(r.nota)}</span></div>`).join('') : '<div style="color:var(--muted)">Sin novedades cargadas</div>'}
     </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} novedades anteriores en OPS Diarias</div>` : ''}</div>
@@ -2341,7 +2345,7 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>${c.enCurso ? 'Profundidad actual' : 'Profundidad salida'}</td><td>${c.out !== null ? fmtNum(c.out) + ' m' : '–'}${c.enCurso ? ' (en curso)' : ''}</td></tr>
       <tr><td>BHA #</td><td>${v(c.bhas.join(' / '))}</td></tr>
     </table>
-    <h2 style="margin-top:2.5mm">BHA · Motor / RSS</h2><div class="bha">${v(c.motor)}</div></div>
+    <h2 style="margin-top:2.5mm">BHA</h2><div class="bha">${v(c.motor)}</div></div>
   </div>
   <div style="margin-top:-1mm"><h2 style="margin-bottom:1.2mm">Desgaste IADC</h2><div class="iadc">
     ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
@@ -2940,7 +2944,7 @@ const COLS_HIST = [
   { k: 'horas_perforacion', t: 'Horas perforación (h)', tipo: 'n1' }, { k: 'rop_general', t: 'ROP general (m/h)', tipo: 'n1' },
   { k: 'inc_ini', t: 'Inc. inicial (°)', tipo: 'n1' }, { k: 'azm_ini', t: 'Azm. inicial (°)', tipo: 'n1' }, { k: 'inc_fin', t: 'Inc. final (°)', tipo: 'n1' }, { k: 'azm_fin', t: 'Azm. final (°)', tipo: 'n1' },
   { k: 'trepano_marca', t: 'Marca trépano' }, { k: 'trepano_modelo', t: 'Modelo trépano' }, { k: 'trepano_serial', t: 'Serial trépano' }, { k: 'diam', t: 'Diámetro', w: 10 },
-  { k: 'bha_num', t: 'BHA #', tipo: 'n', w: 8 }, { k: 'motor_rss', t: 'Motor/RSS', w: 30 }, { k: 'boquillas', t: 'Boquillas' }, { k: 'nota', t: 'Novedad', w: 60 },
+  { k: 'boquillas', t: 'Boquillas' }, { k: 'bha_num', t: 'BHA #', tipo: 'n', w: 8 }, { k: 'motor_rss', t: 'BHA', w: 30 }, { k: 'nota', t: 'Novedad', w: 60 },
 ];
 // Campos de la hoja Carreras = campos de la tabla dinámica (el orden importa: índices fijos abajo)
 const COLS_CARR = [
