@@ -903,7 +903,8 @@ function renderBoard() {
   board.innerHTML = day.map(o => cardHTML(o)).join('');
 }
 
-function cardHTML(o) {
+function cardHTML(o0) {
+  const o = conCierre(o0);
   const metros = (o.fin_turno !== null && o.fin_turno !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? Number(o.fin_turno) - Number(o.ini_turno) : null;
   const pct = (o.td_plan && o.prof_actual) ? Math.min(100, Math.round(Number(o.prof_actual) / Number(o.td_plan) * 100)) : null;
   const notaLong = o.nota && o.nota.length > 100;
@@ -930,6 +931,7 @@ function cardHTML(o) {
       ${hasHperf(o) ? `<div class="depth-item">Perf: <strong>${Number(o.horas_perforacion)} h</strong></div>` : ''}
       ${ropPerf(o) !== null ? `<div class="depth-item">ROP gral: <strong>${ropPerf(o)} m/h</strong></div>` : ''}
       ${hasSurvey(o) ? `<div class="depth-item">Inc/Azm: <strong>${txtSurvey(o.inc_ini, o.azm_ini)} → ${txtSurvey(o.inc_fin, o.azm_fin)}</strong></div>` : ''}
+      ${o._cierre ? `<div class="depth-item" style="color:var(--text3)" title="Horas, ROP y survey del registro que cerró la carrera">(carrera cerrada el ${fmtF(o._cierre, false)})</div>` : ''}
     </div>
     ${pct !== null ? `<div class="depth-bar"><div class="depth-fill" style="width:${pct}%"></div></div>` : ''}
     ${bitStr ? `<div class="ec-bit">${bitStr}${o.motor_rss ? ' · ' + o.motor_rss : ''}</div>` : ''}
@@ -937,8 +939,8 @@ function cardHTML(o) {
     <div class="ec-foot">
       <span class="ec-sup">${o.supervisor || ''}</span>
       <div style="display:flex;gap:6px">
-        <button class="btn btn-sm btn-ghost" onclick="openModal(${JSON.stringify(o).split('"').join('&quot;')})" title="Ver detalle">👁</button>
-        ${isAdmin() ? `<button class="btn btn-sm" onclick="prefillEdit(${JSON.stringify(o).split('"').join('&quot;')})" title="Editar">✎</button>` : ''}
+        <button class="btn btn-sm btn-ghost" onclick="openModal(${JSON.stringify(o0).split('"').join('&quot;')})" title="Ver detalle">👁</button>
+        ${isAdmin() ? `<button class="btn btn-sm" onclick="prefillEdit(${JSON.stringify(o0).split('"').join('&quot;')})" title="Editar">✎</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -969,7 +971,8 @@ function renderHist() {
   loading.style.display = 'none';
   list.style.display = 'block';
   if (!filtered.length) { list.innerHTML = '<div style="text-align:center;padding:2rem;color:var(--text3)">Sin resultados</div>'; return; }
-  list.innerHTML = filtered.map(o => {
+  list.innerHTML = filtered.map(o0 => {
+    const o = conCierre(o0);
     const metros = (o.fin_turno !== null && o.fin_turno !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? Number(o.fin_turno) - Number(o.ini_turno) : null;
     const bitStr = [o.diam, o.trepano_modelo, o.trepano_serial ? 'S/N:' + o.trepano_serial : '', o.boquillas, o.motor_rss].filter(Boolean).join(' · ');
     return `<div class="hrow">
@@ -988,6 +991,7 @@ function renderHist() {
   ${hasHperf(o) ? ` · Perf: ${Number(o.horas_perforacion)} h` : ''}
   ${ropPerf(o) !== null ? ` · ROP gral: ${ropPerf(o)} m/h` : ''}
   ${hasSurvey(o) ? ` · Inc/Azm: ${txtSurvey(o.inc_ini, o.azm_ini)} → ${txtSurvey(o.inc_fin, o.azm_fin)}` : ''}
+  ${o._cierre ? ` · (carrera cerrada el ${fmtF(o._cierre, false)})` : ''}
 </span>
         ${isAdmin() ? `<button class="btn btn-danger btn-sm" style="margin-left:auto" onclick="del('${o.id}');renderHist()">✕</button>` : ''}
       </div>
@@ -1029,6 +1033,24 @@ function ropOB(o) {
   const h = Number(o.horas_on_bottom);
   if (!(avance > 0) || !(h > 0)) return null;
   return Math.round(avance / h * 10) / 10;
+}
+// Registro que sigue en la profundidad de cierre (prof. actual = prof. final) sin horas propias:
+// se muestran las horas/ROP/survey del registro que cerró la carrera (misma lógica que
+// get_cierre_carrera del bot). Solo para mostrar: no se copia nada a la base ni al Excel.
+function sigueEnCierre(o) { return !vacio(o.td_plan) && !vacio(o.prof_actual) && Number(o.td_plan) === Number(o.prof_actual); }
+function regCierre(o) {
+  if (hasHob(o) || hasHperf(o) || !sigueEnCierre(o)) return null;
+  const k = r => (r.fecha || '') + (r.created_at || '');
+  return ops.filter(r => r.id !== o.id && r.equipo === o.equipo && pozoNorm(r.pozo) === pozoNorm(o.pozo)
+      && !vacio(r.td_plan) && Number(r.td_plan) === Number(o.td_plan) && (hasHob(r) || hasHperf(r)) && k(r) <= k(o))
+    .sort((a, b) => k(b).localeCompare(k(a)))[0] || null;
+}
+function conCierre(o) {
+  const c = regCierre(o);
+  if (!c) return o;
+  const r = { ...o, horas_on_bottom: c.horas_on_bottom, horas_perforacion: c.horas_perforacion, _cierre: c.fecha };
+  ['inc_ini', 'azm_ini', 'inc_fin', 'azm_fin'].forEach(k => { if (vacio(r[k])) r[k] = c[k]; });
+  return r;
 }
 function hasHob(o) { return o.horas_on_bottom !== null && o.horas_on_bottom !== undefined && o.horas_on_bottom !== ''; }
 function hasHperf(o) { return o.horas_perforacion !== null && o.horas_perforacion !== undefined && o.horas_perforacion !== ''; }
@@ -1283,6 +1305,7 @@ function closeModal() {
 }
 
 function openModal(o) {
+  o = conCierre(o);
   const estados = stateLabel;
   const avance = (o.prof_actual !== null && o.prof_actual !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? `+${Number(o.prof_actual) - Number(o.ini_turno)} m` : '—';
   document.getElementById('modal-title').textContent = `${o.equipo} · ${o.pozo || '—'}`;
@@ -1302,6 +1325,7 @@ function openModal(o) {
     <div class="modal-row"><span class="modal-label">ROP general</span><span class="modal-val">${ropPerf(o) !== null ? ropPerf(o) + ' m/h' : '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Inc / Azm inicial</span><span class="modal-val">${txtSurvey(o.inc_ini, o.azm_ini)}</span></div>
     <div class="modal-row"><span class="modal-label">Inc / Azm final</span><span class="modal-val">${txtSurvey(o.inc_fin, o.azm_fin)}</span></div>
+    ${o._cierre ? `<div class="modal-row"><span class="modal-label"></span><span class="modal-val" style="font-size:11px;color:var(--text3)">Horas, ROP y survey del registro que cerró la carrera (${fmtDate(o._cierre)}). Este registro sigue en esa profundidad.</span></div>` : ''}
     ${coordsDePozo(o.pozo) ? `<div class="modal-row"><span class="modal-label">Coordenadas</span><span class="modal-val">${coordsDePozo(o.pozo).lat}, ${coordsDePozo(o.pozo).lon}</span></div>` : ''}
     <hr class="modal-sep">
     <div class="modal-row"><span class="modal-label">Marca</span><span class="modal-val">${o.trepano_marca || '—'}</span></div>
