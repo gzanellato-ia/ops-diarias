@@ -2372,9 +2372,9 @@ ${land ? `<div class="cuerpo"><div class="col">
       <tr><td>Boquillas</td><td>${v(c.boquillas)}</td></tr>
       <tr><td>TFA</td><td>${tfa !== null ? fmtNum(tfa, 3) + ' in²' : '–'}</td></tr>
     </table></div>
-    <div class="card"><h2>Carrera</h2>${tablaCarreraReporte(c)}
-    <h2 style="margin-top:2.5mm">BHA</h2><div class="bha">${v(c.motor)}</div></div>
+    <div class="card"><h2>Carrera</h2>${tablaCarreraReporte(c)}</div>
   </div>
+  <div class="card"><h2>BHA</h2><div class="bha">${v(c.motor)}</div></div>
   <div style="margin-top:-1mm"><h2 style="margin-bottom:1.2mm">Desgaste IADC</h2><div class="iadc">
     ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
   </div></div>
