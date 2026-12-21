@@ -588,7 +588,7 @@
             <div class="section-title">Filtros</div>
             <select id="mp-op" onchange="renderMapa()"><option value="">Todas las operadoras</option></select>
             <label style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer;color:var(--text)">
-              <input type="checkbox" id="mp-activos" style="width:auto" checked onchange="renderMapa()"> Solo pozos con actividad en los últimos 30 días
+              <input type="checkbox" id="mp-activos" style="width:auto" checked onchange="renderMapa()"> Solo equipos con actividad en los últimos 30 días (con todos sus pozos)
             </label>
             <div id="mp-count" style="font-size:12px;color:var(--text3);margin-top:8px"></div>
             <hr class="sep" style="margin:12px 0">
@@ -2624,7 +2624,8 @@ async function initMapa() {
   await loadPozos();
   if (!mapa) {
     mapa = L.map('mapa', { zoomControl: true, maxZoom: 21 }).setView([-38.5, -68.8], 8);
-    const oscuro = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap · © CARTO' });
+    // Fondo oscuro de Esri (no pide API key; CARTO dark_all ahora la exige)
+    const oscuro = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 16, attribution: '© Esri' });
     const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19, attribution: '© Esri' });
     const calles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap' });
     oscuro.addTo(mapa);
@@ -2661,11 +2662,14 @@ function renderMapa() {
   const op = document.getElementById('mp-op').value;
   const soloActivos = document.getElementById('mp-activos').checked;
   const ult = ultimoPorPozo();
+  // Equipos con alguna novedad en los últimos DIAS_ACTIVO días: se muestran todos sus pozos
+  // (el PAD completo), aunque algún pozo puntual lleve más tiempo sin novedades (queda tenue).
+  const eqActivos = new Set(ops.filter(o => o.equipo && o.fecha && diasDesde(o.fecha) <= DIAS_ACTIVO).map(o => o.equipo));
   const puntos = pozosData.filter(p => !vacio(p.lat) && !vacio(p.lon)).map(p => {
     const u = ult[p.pozo_norm] || null;
     const dias = u ? diasDesde(u.fecha) : null;
-    return { p, u, dias, activo: dias !== null && dias <= DIAS_ACTIVO, operadora: (u && u.operadora) || p.operadora, lat: Number(p.lat), lon: Number(p.lon) };
-  }).filter(x => (!op || x.operadora === op) && (!soloActivos || x.activo));
+    return { p, u, dias, activo: dias !== null && dias <= DIAS_ACTIVO, eqActivo: !!(u && eqActivos.has(u.equipo)), operadora: (u && u.operadora) || p.operadora, lat: Number(p.lat), lon: Number(p.lon) };
+  }).filter(x => (!op || x.operadora === op) && (!soloActivos || x.activo || x.eqActivo));
   // Cada pozo va en su posición real. Si a este zoom dos o más se superponen en pantalla,
   // se muestran como un solo punto con la cantidad; al acercarse se separan solos.
   const SUPERPOSICION = 16;   // px
@@ -2748,10 +2752,27 @@ function editarCoords(pozoEnc) {
     <div id="mc-msg" class="msg"></div>
     ${coordFormHTML('mc', f)}
     <div class="form-actions"><button class="btn btn-primary btn-sm" onclick="guardarCoordsMapa()">💾 Guardar</button>
-      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('mp-editor').style.display='none'">Cancelar</button></div>`;
+      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('mp-editor').style.display='none'">Cancelar</button>
+      ${isAdmin() && !vacio(f.lat) ? `<button class="btn btn-danger btn-sm" style="margin-left:auto" onclick="eliminarCoordsMapa()">🗑 Eliminar coordenadas</button>` : ''}</div>`;
   coordPreview('mc');
   ed.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   if (mapa) mapa.closePopup();
+}
+// Solo admin: deja el pozo sin coordenadas (la fila del pozo se conserva). Pasa a la lista
+// "Pozos sin coordenadas" si tiene novedades, y desde ahí se pueden volver a cargar.
+async function eliminarCoordsMapa() {
+  if (!isAdmin()) { alert('Solo el admin puede eliminar coordenadas.'); return; }
+  const ed = document.getElementById('mp-editor'), pozo = ed.dataset.pozo, msg = document.getElementById('mc-msg');
+  const fila = filaPozo(pozo);
+  if (!fila || vacio(fila.lat)) { msg.className = 'msg err'; msg.textContent = 'Este pozo no tiene coordenadas cargadas.'; return; }
+  if (!confirm(`¿Eliminar las coordenadas de ${pozo}?\n\nActuales: ${fila.lat}, ${fila.lon}\nEl pozo deja de aparecer en el mapa hasta que se vuelvan a cargar.`)) return;
+  try {
+    await sbFetch('PATCH', `pozos?id=eq.${fila.id}`, { lat: null, lon: null, sistema: null, datum: null, gk_x: null, gk_y: null, gk_faja: null,
+      cargado_por: currentUser, updated_at: new Date().toISOString() });
+    await loadPozos();
+    ed.style.display = 'none';
+    renderMapa(); renderSinCoords();
+  } catch(e) { console.error(e); msg.className = 'msg err'; msg.textContent = 'Error al eliminar las coordenadas.'; }
 }
 async function guardarCoordsMapa() {
   const ed = document.getElementById('mp-editor'), pozo = ed.dataset.pozo, msg = document.getElementById('mc-msg');
