@@ -391,9 +391,10 @@
           <datalist id="actores-op-list"></datalist>
           <div><label>CEC</label><input type="text" id="act-cec" placeholder="Nombre y apellido"></div>
         </div>
-        <div class="r3" style="margin-top:8px">
+        <div class="r4" style="margin-top:8px">
           <div><label>PE</label><input type="text" id="act-pe" placeholder="Nombre y apellido"></div>
           <div><label>Ingenierx</label><input type="text" id="act-ing" placeholder="Nombre y apellido"></div>
+          <div><label>DE</label><input type="text" id="act-de" placeholder="Nombre y apellido"></div>
           <div style="display:flex;align-items:flex-end">
             <button class="btn btn-primary" onclick="agregarActor()" style="width:100%">Agregar</button>
           </div>
@@ -1562,6 +1563,7 @@ function renderActores() {
         <input type="text" id="aedit-cec-${a.id}" value="${a.cec || ''}" style="width:130px" placeholder="CEC">
         <input type="text" id="aedit-pe-${a.id}" value="${a.pe || ''}" style="width:130px" placeholder="PE">
         <input type="text" id="aedit-ing-${a.id}" value="${a.ingenierx || ''}" style="width:130px" placeholder="Ingenierx">
+        <input type="text" id="aedit-de-${a.id}" value="${a.de || ''}" style="width:130px" placeholder="DE">
         <button class="btn btn-primary btn-sm" onclick="guardarActor('${a.id}')">💾 Guardar</button>
         <button class="btn btn-ghost btn-sm" onclick="actorEditId=null;renderActores()">Cancelar</button>
       </div>`;
@@ -1573,6 +1575,7 @@ function renderActores() {
       <span style="font-size:12px;color:var(--text3)">CEC: ${a.cec || '—'}</span>
       <span style="font-size:12px;color:var(--text3)">PE: ${a.pe || '—'}</span>
       <span style="font-size:12px;color:var(--text3)">Ing: ${a.ingenierx || '—'}</span>
+      <span style="font-size:12px;color:var(--text3)">DE: ${a.de || '—'}</span>
       ${isAdmin() ? `<span style="margin-left:auto;display:flex;gap:6px">
         <button class="btn btn-sm" onclick="actorEditId='${a.id}';renderActores()" title="Editar">✎</button>
         <button class="btn btn-danger btn-sm" onclick="eliminarActor('${a.id}')" title="Eliminar">✕</button>
@@ -1589,15 +1592,16 @@ async function agregarActor() {
   const cec = document.getElementById('act-cec').value.trim();
   const pe = document.getElementById('act-pe').value.trim();
   const ingenierx = document.getElementById('act-ing').value.trim();
+  const de = document.getElementById('act-de').value.trim();
   if (!equipo || !operadora) { msg.className = 'msg err'; msg.textContent = 'Ingresá al menos el rig y la operadora.'; return; }
   try {
     await sbFetch('POST', 'actores', {
       equipo, operadora,
-      cec: cec || null, pe: pe || null, ingenierx: ingenierx || null,
+      cec: cec || null, pe: pe || null, ingenierx: ingenierx || null, de: de || null,
     });
     await loadActores();
     renderActores();
-    ['act-rig','act-op','act-cec','act-pe','act-ing'].forEach(id => document.getElementById(id).value = '');
+    ['act-rig','act-op','act-cec','act-pe','act-ing','act-de'].forEach(id => document.getElementById(id).value = '');
     msg.className = 'msg ok'; msg.textContent = `✓ Actor de ${equipo} agregado.`;
     setTimeout(() => { msg.className = 'msg'; }, 3000);
   } catch(e) {
@@ -1614,6 +1618,7 @@ async function guardarActor(id) {
       cec: document.getElementById(`aedit-cec-${id}`).value.trim() || null,
       pe: document.getElementById(`aedit-pe-${id}`).value.trim() || null,
       ingenierx: document.getElementById(`aedit-ing-${id}`).value.trim() || null,
+      de: document.getElementById(`aedit-de-${id}`).value.trim() || null,
     });
     actorEditId = null;
     await loadActores();
