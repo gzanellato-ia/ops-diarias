@@ -2191,7 +2191,7 @@ function tablaCarreraReporte(c) {
 }
 
 // ─── GENERAR REPORTE (A4 vertical, imprimir / guardar PDF) ───────────────────
-// Selector de formato: vertical u horizontal (A4)
+// Selector de formato: vertical (A4) u horizontal (16:9, para pegar en PowerPoint)
 function elegirFormato() {
   if (!repSel) return;
   let ov = document.getElementById('fmt-overlay');
@@ -2206,7 +2206,7 @@ function elegirFormato() {
         <button class="btn btn-ghost btn-sm" onclick="document.getElementById('fmt-overlay').classList.remove('open')">✕</button></div>
       <div class="modal-body" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('portrait')">${hoja(42, 60)}Vertical<br><span style="font-size:11px;color:var(--text3)">A4 portrait</span></button>
-        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('landscape')"><div style="height:60px;display:flex;align-items:center">${hoja(60, 42)}</div>Horizontal<br><span style="font-size:11px;color:var(--text3)">A4 landscape</span></button>
+        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('landscape')"><div style="height:60px;display:flex;align-items:center">${hoja(64, 36)}</div>Horizontal<br><span style="font-size:11px;color:var(--text3)">16:9 · PowerPoint</span></button>
       </div></div>`;
     document.body.appendChild(ov);
   }
@@ -2237,7 +2237,7 @@ body{background:#C9CCD6;font-family:"SLB Sans","Inter","Helvetica Neue",Arial,sa
 .bar{position:sticky;top:0;background:#0B1A6B;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;font-size:13px;z-index:5}
 .bar button{background:#00B6F0;border:none;color:#0B1A6B;font-weight:600;padding:7px 16px;border-radius:6px;cursor:pointer;font-family:inherit}
 .page{width:210mm;height:297mm;margin:10mm auto;background:#fff;padding:10mm 11mm 7mm;display:flex;flex-direction:column;gap:2.5mm;box-shadow:0 2px 14px rgba(0,0,0,.18);overflow:hidden}
-@page{size:A4 ${land ? 'landscape' : 'portrait'};margin:0}
+@page{size:${land ? '338.67mm 190.5mm' : 'A4 portrait'};margin:0}
 @media print{body{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}}
 .eyebrow{font-size:7.5pt;letter-spacing:.14em;text-transform:uppercase;color:var(--blue);font-weight:600}
 h2{font-size:10.5pt;font-weight:600;color:var(--ink);margin-bottom:1.5mm}
@@ -2289,8 +2289,8 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .ph img{position:absolute;max-width:none}
 .sinfotos{flex:1;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:2mm;color:var(--muted);font-size:9pt}
 .foot{display:flex;justify-content:space-between;font-size:6.8pt;color:var(--muted);border-top:1px solid var(--line);padding-top:2mm}
-/* ── Horizontal (A4 landscape): izquierda datos, derecha fotos ── */
-.page.land{width:297mm;height:210mm;padding:8mm 10mm 6mm;gap:2.2mm}
+/* ── Horizontal 16:9 (misma medida que una diapositiva de PowerPoint): izquierda datos, derecha fotos ── */
+.page.land{width:338.67mm;height:190.4mm;padding:6mm 7mm 4mm;gap:2.2mm}
 .land .head h1{font-size:19pt;margin-top:1.2mm}
 .land .logo{height:11mm}
 .land .chip{padding:1.6mm 3mm}
@@ -2309,14 +2309,14 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .land .iadc .v{height:6.5mm;font-size:11pt}
 .land .nov{flex:1;min-height:0;overflow:hidden}
 .land table.kv td:first-child{width:auto;white-space:nowrap;padding-right:2.5mm}
-.land table.kv td:last-child{white-space:nowrap}
+.land table.kv td:not(:first-child){white-space:nowrap}
 .land table.kv td.wrap{white-space:normal}
 .land .timeline{font-size:7.5pt}
 .land .timeline .r{grid-template-columns:12mm 13mm 1fr;gap:2mm}
 .land .photos{min-height:0}
 .land .grid{justify-content:flex-start}
 </style></head><body>
-<div class="bar"><span>Vista previa · A4 ${land ? "horizontal" : "vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span></div>
+<div class="bar"><span>Vista previa · ${land ? "Horizontal 16:9 (PowerPoint)" : "A4 vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span></div>
 <div class="page${land ? ' land' : ''}">
   <div class="head">
     <div><div class="eyebrow">Reporte de carrera</div><h1>${esc(titulo)}</h1></div>
@@ -2407,15 +2407,28 @@ ${land ? `<div class="cuerpo"><div class="col">
     const izq = cuerpo.querySelector('.col');
     // Cabe si ninguna tarjeta se corta (ni en alto ni en ancho: los valores de las tablas no se parten)
     const cabe = () => [...izq.querySelectorAll('.card, .kpi')].every(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)
-                       && izq.scrollHeight <= izq.clientHeight + 1;
+                       && izq.scrollHeight <= izq.clientHeight + 1 && izq.scrollWidth <= izq.clientWidth + 1;
     let mejorAncho = null;
-    for (let mmIzq = 100; mmIzq <= 140; mmIzq += 4) {
+    for (let mmIzq = 100; mmIzq <= 150; mmIzq += 2) {
       cuerpo.style.gridTemplateColumns = mmIzq + 'mm 1fr';
       if (!cabe()) continue;
       const area = calcularFotos(cont.clientWidth, cont.clientHeight, items, gap).area;
       if (!mejorAncho || area > mejorAncho.area + 1) mejorAncho = { mmIzq, area };
     }
-    cuerpo.style.gridTemplateColumns = (mejorAncho ? mejorAncho.mmIzq : 122) + 'mm 1fr';
+    cuerpo.style.gridTemplateColumns = (mejorAncho ? mejorAncho.mmIzq : 150) + 'mm 1fr';
+    // Novedades muy largas: si no entran ni con la columna más ancha, se achica un poco la letra
+    // y, si aún no alcanza, salen las más viejas (se avisa cuántas quedaron afuera).
+    if (!mejorAncho) {
+      const nov = izq.querySelector('.nov'), tl = nov.querySelector('.timeline');
+      for (let pt = 7; pt >= 6.5 && !cabe(); pt -= 0.5) tl.style.fontSize = pt + 'pt';
+      let afuera = notas.length - notasMostrar.length;
+      while (!cabe() && tl.querySelectorAll('.r').length > 1) {
+        tl.querySelector('.r').remove(); afuera++;
+        let mas = nov.querySelector('.mas');
+        if (!mas) { mas = w.document.createElement('div'); mas.className = 'mas'; nov.appendChild(mas); }
+        mas.textContent = `+${afuera} ${afuera === 1 ? 'novedad anterior' : 'novedades anteriores'} en OPS Diarias`;
+      }
+    }
   }
   armarFotos(w.document, cont, items, gap);
 }
