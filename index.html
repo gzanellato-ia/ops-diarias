@@ -774,11 +774,12 @@ function toISO(d) { return d.toISOString().split('T')[0]; }
 // ─── FORMATO DE FECHAS (único en toda la app) ────────────────────────────────
 // En la base se guarda siempre ISO (2026-12-11). En pantalla, reporte y Excel: 11/dic/2026.
 const MESES_MIN = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-function fmtF(s, conAnio = true) {
+const MESES_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];   // solo reporte en inglés
+function fmtF(s, conAnio = true, lang = 'es') {
   if (!s) return '—';
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s));
   if (!m) return String(s);
-  return `${m[3]}/${MESES_MIN[Number(m[2]) - 1]}` + (conAnio ? `/${m[1]}` : '');
+  return `${m[3]}/${(lang === 'en' ? MESES_EN : MESES_MIN)[Number(m[2]) - 1]}` + (conAnio ? `/${m[1]}` : '');
 }
 function fmtDate(s) {
   if (!s) return '—';
@@ -1675,7 +1676,7 @@ const vacio = v => v === null || v === undefined || v === '';
 function esc(s) { return (s === null || s === undefined) ? '' : String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function serialValido(s) { const n = normTxt(s).replace(/\s+/g,' '); return n !== '' && !SERIAL_INVALIDOS.includes(n) && !SERIAL_INVALIDOS.includes(n.replace(/\s/g,'')); }
 function ultimo(regs, campo) { for (let i = regs.length - 1; i >= 0; i--) { if (!vacio(regs[i][campo])) return regs[i][campo]; } return null; }
-function fmtNum(n, dec = 0) { return Number(n).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec }); }
+function fmtNum(n, dec = 0, lang = 'es') { return Number(n).toLocaleString(lang === 'en' ? 'en-US' : 'es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec }); }
 
 // TFA (in²) desde texto de boquillas tipo "3x9 + 2x12" (tamaños en 1/32")
 function calcTFA(boq) {
@@ -1686,11 +1687,11 @@ function calcTFA(boq) {
 }
 
 // Corta (sin año): 11/dic · Rango: 03/dic – 11/dic/2026 (el año se repite solo si cambia)
-function fmtCorta(s) { return fmtF(s, false); }
-function fmtRango(a, b) {
-  if (a === b) return fmtF(a);
-  if (String(a).slice(0, 4) === String(b).slice(0, 4)) return `${fmtF(a, false)} – ${fmtF(b)}`;
-  return `${fmtF(a)} – ${fmtF(b)}`;
+function fmtCorta(s, lang = 'es') { return fmtF(s, false, lang); }
+function fmtRango(a, b, lang = 'es') {
+  if (a === b) return fmtF(a, true, lang);
+  if (String(a).slice(0, 4) === String(b).slice(0, 4)) return `${fmtF(a, false, lang)} – ${fmtF(b, true, lang)}`;
+  return `${fmtF(a, true, lang)} – ${fmtF(b, true, lang)}`;
 }
 
 function construirCarreras() {
@@ -2168,9 +2169,9 @@ function diamDecimal(d) {
   if (m) return String(Number(m[1]) + frac[m[2]]);
   return t.replace(',', '.');
 }
-function nombreArchivo(c) {
+function nombreArchivo(c, lang = 'es') {
   const limpio = x => String(x || '').replace(/[^A-Za-z0-9.\-]/g, '');
-  const partes = ['Reporte', limpio(c.pozo), limpio(diamDecimal(c.diam)), limpio(c.modelo), c.sOk ? limpio(c.serial) : 'SinSerial'];
+  const partes = [lang === 'en' ? 'Report' : 'Reporte', limpio(c.pozo), limpio(diamDecimal(c.diam)), limpio(c.modelo), c.sOk ? limpio(c.serial) : (lang === 'en' ? 'NoSerial' : 'SinSerial')];
   return partes.filter(Boolean).join('_');
 }
 
@@ -2182,21 +2183,56 @@ function coordsPozoReporte(c) {
 }
 
 // Tarjeta Carrera: tabla Entrada / Salida (profundidad, inclinación, azimut) + BHA #
-function tablaCarreraReporte(c) {
-  const grados = x => vacio(x) ? '–' : Number(x).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '°';
-  const metros = x => x !== null ? fmtNum(x) + ' m' : '–';
+function tablaCarreraReporte(c, lang = 'es') {
+  const t = (es, en) => lang === 'en' ? en : es;
+  const grados = x => vacio(x) ? '–' : Number(x).toLocaleString(t('es-AR', 'en-US'), { maximumFractionDigits: 2 }) + '°';
+  const metros = x => x !== null ? fmtNum(x, 0, lang) + ' m' : '–';
   const fila = (lbl, a, b) => `<tr><td>${lbl}</td><td>${a}</td><td>${b}</td></tr>`;
   return `<table class="kv es">
-      <tr><th></th><th>Entrada</th><th>${c.enCurso ? 'Actual' : 'Salida'}</th></tr>
-      ${fila('Profundidad', metros(c.ini), metros(c.out) + (c.enCurso ? ' *' : ''))}
-      ${vacio(c.incIni) && vacio(c.incFin) ? '' : fila('Inclinación', grados(c.incIni), grados(c.incFin))}
-      ${vacio(c.azmIni) && vacio(c.azmFin) ? '' : fila('Azimut', grados(c.azmIni), grados(c.azmFin))}
+      <tr><th></th><th>${t('Entrada', 'In')}</th><th>${c.enCurso ? t('Actual', 'Current') : t('Salida', 'Out')}</th></tr>
+      ${fila(t('Profundidad', 'Depth'), metros(c.ini), metros(c.out) + (c.enCurso ? ' *' : ''))}
+      ${vacio(c.incIni) && vacio(c.incFin) ? '' : fila(t('Inclinación', 'Inclination'), grados(c.incIni), grados(c.incFin))}
+      ${vacio(c.azmIni) && vacio(c.azmFin) ? '' : fila(t('Azimut', 'Azimuth'), grados(c.azmIni), grados(c.azmFin))}
       <tr><td>BHA #</td><td colspan="2">${esc(c.bhas.join(' / ')) || '–'}</td></tr>
-    </table>${c.enCurso ? '<div class="mas">* Carrera en curso</div>' : ''}`;
+    </table>${c.enCurso ? `<div class="mas">* ${t('Carrera en curso', 'Run in progress')}</div>` : ''}`;
 }
 
 // ─── GENERAR REPORTE (A4 vertical, imprimir / guardar PDF) ───────────────────
-// Selector de formato: vertical (A4) u horizontal (16:9, para pegar en PowerPoint)
+// Idioma del reporte: 'es' / 'en'. La plantilla está en los dos idiomas; las novedades (texto libre)
+// se traducen con el traductor incorporado de Chrome, que corre en la PC: los datos no salen a otro servicio.
+let repLang = 'es', repTraductor = null;   // repTraductor: promesa → Translator, o null si no está disponible
+function setRepLang(l) {
+  repLang = l;
+  document.querySelectorAll('#fmt-overlay [data-lang]').forEach(b => b.classList.toggle('btn-primary', b.dataset.lang === l));
+  const st = document.getElementById('fmt-trad');
+  const avisar = x => { if (repLang === 'en') st.textContent = x; };
+  if (l !== 'en') { st.textContent = ''; return; }
+  const SIN = 'Este navegador no puede traducir las novedades: salen en español y las podés editar en la vista previa.';
+  if (!('Translator' in window)) { avisar(SIN); return; }
+  avisar('Preparando el traductor de novedades… (la primera vez Chrome descarga el idioma)');
+  // Se crea con este clic: Chrome exige un clic del usuario para descargar el idioma
+  if (!repTraductor) repTraductor = Translator.create({ sourceLanguage: 'es', targetLanguage: 'en' }).catch(e => { console.warn('Traductor no disponible', e); return null; });
+  repTraductor.then(tr => {
+    if (!tr) repTraductor = null;   // permite reintentar
+    avisar(tr ? 'Las novedades se traducen solas; las podés corregir en la vista previa.' : SIN);
+  });
+}
+// Traduce las novedades. Devuelve false si alguna quedó en español.
+async function traducirNotas(notas) {
+  const limite = ms => new Promise(ok => setTimeout(() => ok(null), ms));
+  const tr = repTraductor ? await Promise.race([repTraductor, limite(30000)]) : null;
+  if (!tr) return false;
+  let ok = true;
+  for (const n of notas) {
+    try {
+      const x = await Promise.race([tr.translate(n.nota), limite(20000)]);
+      if (x) n.nota = x; else ok = false;
+    } catch(e) { ok = false; console.warn('No se pudo traducir una novedad', e); }
+  }
+  return ok;
+}
+
+// Selector de idioma y formato: vertical (A4) u horizontal (16:9, para pegar en PowerPoint)
 function elegirFormato() {
   if (!repSel) return;
   let ov = document.getElementById('fmt-overlay');
@@ -2207,20 +2243,28 @@ function elegirFormato() {
     ov.onclick = e => { if (e.target === ov) ov.classList.remove('open'); };
     const hoja = (w, h) => `<div style="width:${w}px;height:${h}px;border:2px solid var(--accent);border-radius:3px;margin:0 auto 10px;background:var(--bg3)"></div>`;
     ov.innerHTML = `<div class="modal" style="max-width:420px">
-      <div class="modal-header"><span class="modal-title">Formato del reporte</span>
+      <div class="modal-header"><span class="modal-title">Idioma y formato del reporte</span>
         <button class="btn btn-ghost btn-sm" onclick="document.getElementById('fmt-overlay').classList.remove('open')">✕</button></div>
       <div class="modal-body" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('portrait')">${hoja(42, 60)}Vertical<br><span style="font-size:11px;color:var(--text3)">A4 portrait</span></button>
-        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('landscape')"><div style="height:60px;display:flex;align-items:center">${hoja(64, 36)}</div>Horizontal<br><span style="font-size:11px;color:var(--text3)">16:9 · PowerPoint</span></button>
+        <div class="section-title" style="grid-column:1/-1;margin:0">Idioma</div>
+        <button class="btn" data-lang="es" onclick="setRepLang('es')">Español</button>
+        <button class="btn" data-lang="en" onclick="setRepLang('en')">Inglés</button>
+        <div id="fmt-trad" style="grid-column:1/-1;font-size:11px;color:var(--text2)"></div>
+        <div class="section-title" style="grid-column:1/-1;margin:4px 0 0">Formato (genera el reporte)</div>
+        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('portrait', repLang)">${hoja(42, 60)}Vertical<br><span style="font-size:11px;color:var(--text3)">A4 portrait</span></button>
+        <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('landscape', repLang)"><div style="height:60px;display:flex;align-items:center">${hoja(64, 36)}</div>Horizontal<br><span style="font-size:11px;color:var(--text3)">16:9 · PowerPoint</span></button>
       </div></div>`;
     document.body.appendChild(ov);
   }
+  setRepLang(repLang);
   ov.classList.add('open');
 }
 
-async function generarReporte(orient = 'portrait') {
+async function generarReporte(orient = 'portrait', lang = 'es') {
   const c = repSel; if (!c) return;
   const land = orient === 'landscape';
+  const en = lang === 'en', t = (es, ing) => en ? ing : es;
+  const num = (n, dec = 0) => fmtNum(n, dec, lang);
   const w = window.open('', '_blank');
   if (!w) { alert('El navegador bloqueó la ventana emergente. Permitila para ops-diarias.vercel.app.'); return; }
   w.document.write('<p style="font-family:sans-serif;padding:20px">Generando reporte…</p>');
@@ -2231,9 +2275,11 @@ async function generarReporte(orient = 'portrait') {
   const ed = rep.notas_editadas || {};
   const notas = c.regs.map(r => ({ ...r, nota: ed[r.id] !== undefined ? ed[r.id] : r.nota })).filter(r => r.nota && r.nota.trim());
   const notasMostrar = notas.slice(-8);
+  const traducido = en && notasMostrar.length ? await traducirNotas(notasMostrar) : true;
+  if (w.closed) return;
   const v = x => (x === null || x === undefined || x === '') ? '–' : esc(x);
-  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-<title>${esc(nombreArchivo(c))}</title>
+  const html = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8">
+<title>${esc(nombreArchivo(c, lang))}</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--navy:#0B1A6B;--blue:#0014DC;--cyan:#00B6F0;--ink:#1B1A5E;--text:#2B2E45;--muted:#6B6F80;--card:#F1F2F6;--line:#DADCE6}
@@ -2321,76 +2367,76 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .land .photos{min-height:0}
 .land .grid{justify-content:flex-start}
 </style></head><body>
-<div class="bar"><span>Vista previa · ${land ? "Horizontal 16:9 (PowerPoint)" : "A4 vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span></div>
+<div class="bar"><span>Vista previa · ${land ? "Horizontal 16:9 (PowerPoint)" : "A4 vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span>${en && notasMostrar.length ? `<b style="color:#FFD479">${traducido ? 'Novedades con traducción automática: revisá los términos técnicos.' : 'Hay novedades que no se pudieron traducir.'} Hacé clic en el texto para corregirlo antes de imprimir.</b>` : ''}</div>
 <div class="page${land ? ' land' : ''}">
   <div class="head">
-    <div><div class="eyebrow">Reporte de carrera</div><h1>${esc(titulo)}</h1></div>
+    <div><div class="eyebrow">${t('Reporte de carrera', 'Bit run report')}</div><h1>${esc(titulo)}</h1></div>
     <img class="logo" alt="SLB" src="${LOGO_SLB}">
   </div>
   <div class="chips">
-    <div class="chip dark"><div class="k">Cliente</div><div class="v">${v(c.operadora)}</div></div>
-    <div class="chip"><div class="k">Equipo</div><div class="v">${v(c.equipo)}</div></div>
-    <div class="chip"><div class="k">Pozo</div><div class="v">${v(c.pozo)}</div>${coordsPozoReporte(c)}</div>
-    <div class="chip"><div class="k">Fechas</div><div class="v">${fmtRango(c.f0, c.f1)}</div></div>
+    <div class="chip dark"><div class="k">${t('Cliente', 'Client')}</div><div class="v">${v(c.operadora)}</div></div>
+    <div class="chip"><div class="k">${t('Equipo', 'Rig')}</div><div class="v">${v(c.equipo)}</div></div>
+    <div class="chip"><div class="k">${t('Pozo', 'Well')}</div><div class="v">${v(c.pozo)}</div>${coordsPozoReporte(c)}</div>
+    <div class="chip"><div class="k">${t('Fechas', 'Dates')}</div><div class="v">${fmtRango(c.f0, c.f1, lang)}</div></div>
   </div>
 ${land ? `<div class="cuerpo"><div class="col">
   <div class="kpis">
-    <div class="kpi"><div class="n">${c.avance !== null ? fmtNum(c.avance) : '–'}<span class="u">m</span></div><div class="l">Avance${c.ini !== null && c.out !== null ? ` · ${fmtNum(c.ini)} → ${fmtNum(c.out)} m` : ''}</div></div>
-    <div class="kpi"><div class="n">${c.dias}<span class="u">día${c.dias !== 1 ? 's' : ''}</span></div><div class="l">En el pozo (1.er a último registro)</div></div>
-    <div class="kpi"><div class="n">${c.horas !== null ? fmtNum(c.horas, 1) : '–'}<span class="u">h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'Horas de perforación' : 'Horas on-bottom'}${c.horas === null ? ' (sin dato)' : ''}</span>${c.ropTipo === 'ob' && c.hperfN !== null ? `<br>Horas de perforación ${fmtNum(c.hperfN, 1)} h` : ''}</div></div>
-    <div class="kpi hi"><div class="n">${c.rop !== null ? fmtNum(c.rop, 1) : '–'}<span class="u">m/h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'ROP general' : 'ROP on-bottom'}</span>${c.ropTipo === 'ob' && c.ropGral !== null ? `<br>ROP general ${fmtNum(c.ropGral, 1)} m/h` : ''}</div></div>
+    <div class="kpi"><div class="n">${c.avance !== null ? num(c.avance) : '–'}<span class="u">m</span></div><div class="l">${t('Avance', 'Drilled')}${c.ini !== null && c.out !== null ? ` · ${num(c.ini)} → ${num(c.out)} m` : ''}</div></div>
+    <div class="kpi"><div class="n">${c.dias}<span class="u">${t('día', 'day')}${c.dias !== 1 ? 's' : ''}</span></div><div class="l">${t('En el pozo (1.er a último registro)', 'In the well (first to last record)')}</div></div>
+    <div class="kpi"><div class="n">${c.horas !== null ? num(c.horas, 1) : '–'}<span class="u">h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? t('Horas de perforación', 'Drilling hours') : t('Horas on-bottom', 'On-bottom hours')}${c.horas === null ? t(' (sin dato)', ' (no data)') : ''}</span>${c.ropTipo === 'ob' && c.hperfN !== null ? `<br>${t('Horas de perforación', 'Drilling hours')} ${num(c.hperfN, 1)} h` : ''}</div></div>
+    <div class="kpi hi"><div class="n">${c.rop !== null ? num(c.rop, 1) : '–'}<span class="u">m/h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? t('ROP general', 'Overall ROP') : t('ROP on-bottom', 'On-bottom ROP')}</span>${c.ropTipo === 'ob' && c.ropGral !== null ? `<br>${t('ROP general', 'Overall ROP')} ${num(c.ropGral, 1)} m/h` : ''}</div></div>
   </div>
   <div class="two">
-    <div class="card"><h2>Trépano</h2><table class="kv">
-      <tr><td>Marca / Modelo</td><td>${esc([c.marca, c.modelo].filter(Boolean).join(' · ')) || '–'}</td></tr>
+    <div class="card"><h2>${t('Trépano', 'Bit')}</h2><table class="kv">
+      <tr><td>${t('Marca / Modelo', 'Brand / Model')}</td><td>${esc([en && c.marca === 'Otra' ? 'Other' : c.marca, c.modelo].filter(Boolean).join(' · ')) || '–'}</td></tr>
       <tr><td>Serial</td><td>${c.sOk ? esc(c.serial) : '–'}</td></tr>
-      <tr><td>Diámetro</td><td>${v(c.diam)}</td></tr>
-      <tr><td>Boquillas</td><td>${v(c.boquillas)}</td></tr>
-      <tr><td>TFA</td><td>${tfa !== null ? fmtNum(tfa, 3) + ' in²' : '–'}</td></tr>
+      <tr><td>${t('Diámetro', 'Size')}</td><td>${v(c.diam)}</td></tr>
+      <tr><td>${t('Boquillas', 'Nozzles')}</td><td>${v(c.boquillas)}</td></tr>
+      <tr><td>TFA</td><td>${tfa !== null ? num(tfa, 3) + ' in²' : '–'}</td></tr>
     </table></div>
-    <div class="card"><h2>Carrera</h2>${tablaCarreraReporte(c)}</div>
+    <div class="card"><h2>${t('Carrera', 'Bit run')}</h2>${tablaCarreraReporte(c, lang)}</div>
   </div>
   <div class="card"><h2>BHA</h2><div class="bha">${v(c.motor)}</div></div>
-  <div class="card nov"><h2>Novedades</h2><div class="timeline">
-      ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha)}</span><span class="p">${!vacio(r.prof_actual) ? fmtNum(r.prof_actual) + ' m' : ''}</span><span class="t">${esc(r.nota)}</span></div>`).join('') : '<div style="color:var(--muted)">Sin novedades cargadas</div>'}
-    </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} novedades anteriores en OPS Diarias</div>` : ''}</div>
+  <div class="card nov"><h2>${t('Novedades', 'Daily updates')}</h2><div class="timeline">
+      ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha, lang)}</span><span class="p">${!vacio(r.prof_actual) ? num(r.prof_actual) + ' m' : ''}</span><span class="t"${en ? ' contenteditable="true" spellcheck="true"' : ''}>${esc(r.nota)}</span></div>`).join('') : `<div style="color:var(--muted)">${t('Sin novedades cargadas', 'No updates recorded')}</div>`}
+    </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} ${t('novedades anteriores en', 'earlier updates in')} OPS Diarias</div>` : ''}</div>
 </div>
 <div class="col">
-  <div class="iadc-land"><h2 style="margin-bottom:1.2mm">Desgaste IADC</h2><div class="iadc">
+  <div class="iadc-land"><h2 style="margin-bottom:1.2mm">${t('Desgaste IADC', 'IADC dull grade')}</h2><div class="iadc">
     ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
   </div></div>
   <div class="photos">
-    ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
+    ${fotos.length ? '<div class="grid"></div>' : `<div class="sinfotos">${t('Sin fotos seleccionadas', 'No photos selected')}</div>`}
   </div>
 </div></div>` : `
   <div class="kpis">
-    <div class="kpi"><div class="n">${c.avance !== null ? fmtNum(c.avance) : '–'}<span class="u">m</span></div><div class="l">Avance${c.ini !== null && c.out !== null ? ` · ${fmtNum(c.ini)} → ${fmtNum(c.out)} m` : ''}</div></div>
-    <div class="kpi"><div class="n">${c.horas !== null ? fmtNum(c.horas, 1) : '–'}<span class="u">h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'Horas de perforación' : 'Horas on-bottom'}${c.horas === null ? ' (sin dato)' : ''}</span>${c.ropTipo === 'ob' && c.hperfN !== null ? `<br>Horas de perforación ${fmtNum(c.hperfN, 1)} h` : ''}</div></div>
-    <div class="kpi hi"><div class="n">${c.rop !== null ? fmtNum(c.rop, 1) : '–'}<span class="u">m/h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? 'ROP general' : 'ROP on-bottom'}</span>${c.ropTipo === 'ob' && c.ropGral !== null ? `<br>ROP general ${fmtNum(c.ropGral, 1)} m/h` : ''}</div></div>
-    <div class="kpi"><div class="n">${c.dias}<span class="u">día${c.dias !== 1 ? 's' : ''}</span></div><div class="l">En el pozo (1.er a último registro)</div></div>
+    <div class="kpi"><div class="n">${c.avance !== null ? num(c.avance) : '–'}<span class="u">m</span></div><div class="l">${t('Avance', 'Drilled')}${c.ini !== null && c.out !== null ? ` · ${num(c.ini)} → ${num(c.out)} m` : ''}</div></div>
+    <div class="kpi"><div class="n">${c.horas !== null ? num(c.horas, 1) : '–'}<span class="u">h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? t('Horas de perforación', 'Drilling hours') : t('Horas on-bottom', 'On-bottom hours')}${c.horas === null ? t(' (sin dato)', ' (no data)') : ''}</span>${c.ropTipo === 'ob' && c.hperfN !== null ? `<br>${t('Horas de perforación', 'Drilling hours')} ${num(c.hperfN, 1)} h` : ''}</div></div>
+    <div class="kpi hi"><div class="n">${c.rop !== null ? num(c.rop, 1) : '–'}<span class="u">m/h</span></div><div class="l"><span class="lp">${c.ropTipo === 'perf' ? t('ROP general', 'Overall ROP') : t('ROP on-bottom', 'On-bottom ROP')}</span>${c.ropTipo === 'ob' && c.ropGral !== null ? `<br>${t('ROP general', 'Overall ROP')} ${num(c.ropGral, 1)} m/h` : ''}</div></div>
+    <div class="kpi"><div class="n">${c.dias}<span class="u">${t('día', 'day')}${c.dias !== 1 ? 's' : ''}</span></div><div class="l">${t('En el pozo (1.er a último registro)', 'In the well (first to last record)')}</div></div>
   </div>
   <div class="two">
-    <div class="card"><h2>Trépano</h2><table class="kv">
-      <tr><td>Marca / Modelo</td><td>${esc([c.marca, c.modelo].filter(Boolean).join(' · ')) || '–'}</td></tr>
+    <div class="card"><h2>${t('Trépano', 'Bit')}</h2><table class="kv">
+      <tr><td>${t('Marca / Modelo', 'Brand / Model')}</td><td>${esc([en && c.marca === 'Otra' ? 'Other' : c.marca, c.modelo].filter(Boolean).join(' · ')) || '–'}</td></tr>
       <tr><td>Serial</td><td>${c.sOk ? esc(c.serial) : '–'}</td></tr>
-      <tr><td>Diámetro</td><td>${v(c.diam)}</td></tr>
-      <tr><td>Boquillas</td><td>${v(c.boquillas)}</td></tr>
-      <tr><td>TFA</td><td>${tfa !== null ? fmtNum(tfa, 3) + ' in²' : '–'}</td></tr>
+      <tr><td>${t('Diámetro', 'Size')}</td><td>${v(c.diam)}</td></tr>
+      <tr><td>${t('Boquillas', 'Nozzles')}</td><td>${v(c.boquillas)}</td></tr>
+      <tr><td>TFA</td><td>${tfa !== null ? num(tfa, 3) + ' in²' : '–'}</td></tr>
     </table></div>
-    <div class="card"><h2>Carrera</h2>${tablaCarreraReporte(c)}</div>
+    <div class="card"><h2>${t('Carrera', 'Bit run')}</h2>${tablaCarreraReporte(c, lang)}</div>
   </div>
   <div class="card"><h2>BHA</h2><div class="bha">${v(c.motor)}</div></div>
-  <div style="margin-top:-1mm"><h2 style="margin-bottom:1.2mm">Desgaste IADC</h2><div class="iadc">
+  <div style="margin-top:-1mm"><h2 style="margin-bottom:1.2mm">${t('Desgaste IADC', 'IADC dull grade')}</h2><div class="iadc">
     ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
   </div></div>
-  <div class="card"><h2>Novedades</h2><div class="timeline">
-      ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha)}</span><span class="p">${!vacio(r.prof_actual) ? fmtNum(r.prof_actual) + ' m' : ''}</span><span class="t">${esc(r.nota)}</span></div>`).join('') : '<div style="color:var(--muted)">Sin novedades cargadas</div>'}
-    </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} novedades anteriores en OPS Diarias</div>` : ''}</div>
+  <div class="card"><h2>${t('Novedades', 'Daily updates')}</h2><div class="timeline">
+      ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha, lang)}</span><span class="p">${!vacio(r.prof_actual) ? num(r.prof_actual) + ' m' : ''}</span><span class="t"${en ? ' contenteditable="true" spellcheck="true"' : ''}>${esc(r.nota)}</span></div>`).join('') : `<div style="color:var(--muted)">${t('Sin novedades cargadas', 'No updates recorded')}</div>`}
+    </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} ${t('novedades anteriores en', 'earlier updates in')} OPS Diarias</div>` : ''}</div>
   <div class="photos">
-    ${fotos.length ? '<div class="grid"></div>' : '<div class="sinfotos">Sin fotos seleccionadas</div>'}
+    ${fotos.length ? '<div class="grid"></div>' : `<div class="sinfotos">${t('Sin fotos seleccionadas', 'No photos selected')}</div>`}
   </div>
 `}
-  <div class="foot"><span>Generado por OPS Diarias · ${fmtF(today())}</span><span>${c.ropTipo === 'perf' ? 'ROP general = avance / horas de perforación (incluye conexiones y paradas)' : 'ROP on-bottom = avance / horas on-bottom' + (c.ropGral !== null ? ' · ROP general = avance / horas de perforación' : '')}</span></div>
+  <div class="foot"><span>${t('Generado por', 'Generated by')} OPS Diarias · ${fmtF(today(), true, lang)}</span><span>${c.ropTipo === 'perf' ? t('ROP general = avance / horas de perforación (incluye conexiones y paradas)', 'Overall ROP = metres drilled / drilling hours (includes connections and stops)') : t('ROP on-bottom = avance / horas on-bottom', 'On-bottom ROP = metres drilled / on-bottom hours') + (c.ropGral !== null ? t(' · ROP general = avance / horas de perforación', ' · Overall ROP = metres drilled / drilling hours') : '')}</span></div>
 </div></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
   // Con la hoja ya armada se mide el espacio libre y se acomodan las fotos completas
@@ -2403,7 +2449,7 @@ ${land ? `<div class="cuerpo"><div class="col">
     const c = hasCrop(f) ? { cx: Number(f.crop_x), cy: Number(f.crop_y), cw: Number(f.crop_w), ch: Number(f.crop_h) } : { cx: 0, cy: 0, cw: 1, ch: 1 };
     return { f, ...c, asp: (c.cw * W) / (c.ch * H) };
   });
-  if (!items.length) { cont.outerHTML = '<div class="sinfotos">No se pudieron cargar las fotos</div>'; return; }
+  if (!items.length) { cont.outerHTML = '<div class="sinfotos">' + t('No se pudieron cargar las fotos', 'Photos could not be loaded') + '</div>'; return; }
   const gap = parseFloat(w.getComputedStyle(cont).rowGap) || 7.5;
   if (land) {
     // Prueba anchos de la columna izquierda (mm) y se queda con el que da fotos más
@@ -2431,11 +2477,13 @@ ${land ? `<div class="cuerpo"><div class="col">
         tl.querySelector('.r').remove(); afuera++;
         let mas = nov.querySelector('.mas');
         if (!mas) { mas = w.document.createElement('div'); mas.className = 'mas'; nov.appendChild(mas); }
-        mas.textContent = `+${afuera} ${afuera === 1 ? 'novedad anterior' : 'novedades anteriores'} en OPS Diarias`;
+        mas.textContent = `+${afuera} ${afuera === 1 ? t('novedad anterior en', 'earlier update in') : t('novedades anteriores en', 'earlier updates in')} OPS Diarias`;
       }
     }
   }
   armarFotos(w.document, cont, items, gap);
+  // Si se corrige una novedad en la vista previa, las fotos se reacomodan al espacio que quede
+  w.document.querySelectorAll('.timeline [contenteditable]').forEach(el => el.addEventListener('blur', () => armarFotos(w.document, cont, items, gap)));
 }
 
 
