@@ -2198,35 +2198,64 @@ function tablaCarreraReporte(c, lang = 'es') {
 }
 
 // ─── GENERAR REPORTE (A4 vertical, imprimir / guardar PDF) ───────────────────
-// Idioma del reporte: 'es' / 'en'. La plantilla está en los dos idiomas; las novedades (texto libre)
-// se traducen con el traductor incorporado de Chrome, que corre en la PC: los datos no salen a otro servicio.
-let repLang = 'es', repTraductor = null;   // repTraductor: promesa → Translator, o null si no está disponible
+// Idioma del reporte: 'es' / 'en'. La plantilla está en los dos idiomas; las novedades (texto libre) se traducen:
+// 1) con el traductor incorporado de Chrome/Edge, que corre en la PC (los datos no salen), o si no está
+// 2) con MyMemory (servicio externo gratuito, 5.000 caracteres por día), solo si se tilda la opción.
+let repLang = 'es', repTraductor = null, repTradListo = null;   // promesa → Translator | null, y el Translator ya listo
+const tradOnline = () => { try { return localStorage.getItem('ops_trad_online') === '1'; } catch(e) { return false; } };
+function setTradOnline(on) { try { localStorage.setItem('ops_trad_online', on ? '1' : '0'); } catch(e) {} }
 function setRepLang(l) {
   repLang = l;
   document.querySelectorAll('#fmt-overlay [data-lang]').forEach(b => b.classList.toggle('btn-primary', b.dataset.lang === l));
-  const st = document.getElementById('fmt-trad');
-  const avisar = x => { if (repLang === 'en') st.textContent = x; };
-  if (l !== 'en') { st.textContent = ''; return; }
-  const SIN = 'Este navegador no puede traducir las novedades: salen en español y las podés editar en la vista previa.';
-  if (!('Translator' in window)) { avisar(SIN); return; }
-  avisar('Preparando el traductor de novedades… (la primera vez Chrome descarga el idioma)');
-  // Se crea con este clic: Chrome exige un clic del usuario para descargar el idioma
-  if (!repTraductor) repTraductor = Translator.create({ sourceLanguage: 'es', targetLanguage: 'en' }).catch(e => { console.warn('Traductor no disponible', e); return null; });
+  const st = document.getElementById('fmt-trad'), onl = document.getElementById('fmt-online');
+  const avisar = (x, ofrecerOnline) => { if (repLang !== 'en') return; st.textContent = x; onl.style.display = ofrecerOnline ? 'flex' : 'none'; };
+  onl.querySelector('input').checked = tradOnline();
+  if (l !== 'en') { st.textContent = ''; onl.style.display = 'none'; return; }
+  if (repTradListo) { avisar('Las novedades se traducen en esta PC; las podés corregir en la vista previa.', false); return; }
+  const SIN = 'El traductor del navegador no está disponible en esta PC. Tildá la opción de abajo para traducir online; si no, las novedades salen en español.';
+  if (!('Translator' in window)) { avisar(SIN, true); return; }
+  avisar('Preparando el traductor del navegador… (la primera vez descarga el idioma)', true);
+  // Se crea con este clic: el navegador exige un clic del usuario para descargar el idioma
+  if (!repTraductor) repTraductor = Translator.create({ sourceLanguage: 'es', targetLanguage: 'en',
+    monitor(m) { m.addEventListener('downloadprogress', e => { if (!repTradListo) avisar(`Descargando el traductor del navegador: ${Math.round(e.loaded * 100)} %. Esperá a que termine o tildá la traducción online.`, true); }); }
+  }).catch(e => { console.warn('Traductor no disponible', e); return null; });
   repTraductor.then(tr => {
+    repTradListo = tr;
     if (!tr) repTraductor = null;   // permite reintentar
-    avisar(tr ? 'Las novedades se traducen solas; las podés corregir en la vista previa.' : SIN);
+    avisar(tr ? 'Las novedades se traducen en esta PC; las podés corregir en la vista previa.' : SIN, !tr);
   });
+}
+// MyMemory acepta hasta 500 bytes por consulta: se parte por oraciones
+async function traducirOnline(texto) {
+  const bytes = x => new TextEncoder().encode(x).length;
+  const partes = [];
+  texto.split(/(?<=[.;!?])\s+|\n+/).flatMap(o => bytes(o) > 450 ? o.split(/\s+/) : [o]).filter(Boolean).forEach(o => {
+    const u = partes.length - 1;
+    if (u >= 0 && bytes(partes[u] + ' ' + o) <= 450) partes[u] += ' ' + o; else partes.push(o);
+  });
+  const out = [];
+  for (const p of partes) {
+    const res = await fetch('https://api.mymemory.translated.net/get?' + new URLSearchParams({ q: p, langpair: 'es|en' }));
+    if (!res.ok) throw new Error('MyMemory ' + res.status);
+    const d = await res.json();
+    if (Number(d.responseStatus) !== 200 || d.quotaFinished || !d.responseData || !d.responseData.translatedText) throw new Error('MyMemory: ' + (d.responseDetails || 'sin traducción'));
+    out.push(new DOMParser().parseFromString(d.responseData.translatedText, 'text/html').documentElement.textContent);   // &#39; → '
+  }
+  return out.join(' ');
 }
 // Traduce las novedades. Devuelve false si alguna quedó en español.
 async function traducirNotas(notas) {
   const limite = ms => new Promise(ok => setTimeout(() => ok(null), ms));
-  const tr = repTraductor ? await Promise.race([repTraductor, limite(30000)]) : null;
-  if (!tr) return false;
+  const online = tradOnline();
+  const tr = repTradListo || (repTraductor && !online ? await Promise.race([repTraductor, limite(60000)]) : null);
+  if (!tr && !online) return false;
+  // Las cifras (profundidad, caudal, temperatura) tienen que quedar iguales; si no, se deja el original
+  const cifras = x => (x.match(/\d+/g) || []).sort().join('|');
   let ok = true;
   for (const n of notas) {
     try {
-      const x = await Promise.race([tr.translate(n.nota), limite(20000)]);
-      if (x) n.nota = x; else ok = false;
+      const x = await Promise.race([tr ? tr.translate(n.nota) : traducirOnline(n.nota), limite(20000)]);
+      if (x && cifras(x) === cifras(n.nota)) n.nota = x; else ok = false;
     } catch(e) { ok = false; console.warn('No se pudo traducir una novedad', e); }
   }
   return ok;
@@ -2250,6 +2279,9 @@ function elegirFormato() {
         <button class="btn" data-lang="es" onclick="setRepLang('es')">Español</button>
         <button class="btn" data-lang="en" onclick="setRepLang('en')">Inglés</button>
         <div id="fmt-trad" style="grid-column:1/-1;font-size:11px;color:var(--text2)"></div>
+        <label id="fmt-online" style="grid-column:1/-1;display:none;align-items:flex-start;gap:8px;margin:0;cursor:pointer;color:var(--text)">
+          <input type="checkbox" style="width:auto;margin-top:3px" onchange="setTradOnline(this.checked)">
+          <span>Traducir online (MyMemory)<br><span style="font-size:11px;color:var(--text2)">El texto de las novedades se envía a ese servicio externo. No se envían los demás datos del reporte.</span></span></label>
         <div class="section-title" style="grid-column:1/-1;margin:4px 0 0">Formato (genera el reporte)</div>
         <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('portrait', repLang)">${hoja(42, 60)}Vertical<br><span style="font-size:11px;color:var(--text3)">A4 portrait</span></button>
         <button class="btn" style="padding:16px" onclick="document.getElementById('fmt-overlay').classList.remove('open');generarReporte('landscape', repLang)"><div style="height:60px;display:flex;align-items:center">${hoja(64, 36)}</div>Horizontal<br><span style="font-size:11px;color:var(--text3)">16:9 · PowerPoint</span></button>
@@ -2367,7 +2399,7 @@ table.kv td:last-child{font-weight:600;color:var(--ink)}
 .land .photos{min-height:0}
 .land .grid{justify-content:flex-start}
 </style></head><body>
-<div class="bar"><span>Vista previa · ${land ? "Horizontal 16:9 (PowerPoint)" : "A4 vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span>${en && notasMostrar.length ? `<b style="color:#FFD479">${traducido ? 'Novedades con traducción automática: revisá los términos técnicos.' : 'Hay novedades que no se pudieron traducir.'} Hacé clic en el texto para corregirlo antes de imprimir.</b>` : ''}</div>
+<div class="bar"><span>Vista previa · ${land ? "Horizontal 16:9 (PowerPoint)" : "A4 vertical"}</span><button onclick="window.print()">Imprimir / Guardar PDF</button><span style="opacity:.7">En el diálogo elegí "Guardar como PDF", márgenes: ninguno y gráficos de fondo activados.</span>${en && notasMostrar.length ? `<b style="color:#FFD479">${traducido ? 'Novedades con traducción automática: revisá los términos técnicos.' : 'Hay novedades sin traducir: quedaron en español.'} Hacé clic en el texto para corregirlo antes de imprimir.</b>` : ''}</div>
 <div class="page${land ? ' land' : ''}">
   <div class="head">
     <div><div class="eyebrow">${t('Reporte de carrera', 'Bit run report')}</div><h1>${esc(titulo)}</h1></div>
