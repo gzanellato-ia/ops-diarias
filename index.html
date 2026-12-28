@@ -905,6 +905,12 @@ function renderBoard() {
   board.innerHTML = day.map(o => cardHTML(o)).join('');
 }
 
+// Flecha después del tipo de sistema: 'RSS Motorizado 6.75" ...' → 'RSS Motorizado → 6.75" ...'.
+// Solo visual (la base, el formulario y el Excel conservan el texto original). Misma regla en bot.py (bha_flecha).
+function bhaFlecha(t) {
+  return String(t || '').replace(/^\s*(RSS\s+Motorizado|RSS\s+Standalone|RSS(?!\s+(?:Motorizado|Standalone))|Motor|Convencional)(?:\s*:\s*|\s+)(?=[^\s:+→-])/i, '$1 → ');
+}
+
 function cardHTML(o0) {
   const o = conCierre(o0);
   const metros = (o.fin_turno !== null && o.fin_turno !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? Number(o.fin_turno) - Number(o.ini_turno) : null;
@@ -936,7 +942,7 @@ function cardHTML(o0) {
       ${o._cierre ? `<div class="depth-item" style="color:var(--text3)" title="Horas, ROP y survey del registro que cerró la carrera">(carrera cerrada el ${fmtF(o._cierre, false)})</div>` : ''}
     </div>
     ${pct !== null ? `<div class="depth-bar"><div class="depth-fill" style="width:${pct}%"></div></div>` : ''}
-    ${bitStr ? `<div class="ec-bit">${bitStr}${o.motor_rss ? ' · ' + o.motor_rss : ''}</div>` : ''}
+    ${bitStr ? `<div class="ec-bit">${bitStr}${o.motor_rss ? ' · ' + bhaFlecha(o.motor_rss) : ''}</div>` : ''}
     ${o.nota ? `<div class="ec-nota" id="nota-${o.id}">${o.nota.replace(/\n/g, '<br>')}</div>${notaLong ? `<span class="ec-more" onclick="toggleNota('${o.id}')">ver más ▾</span>` : ''}` : ''}
     <div class="ec-foot">
       <span class="ec-sup">${o.supervisor || ''}</span>
@@ -976,7 +982,7 @@ function renderHist() {
   list.innerHTML = filtered.map(o0 => {
     const o = conCierre(o0);
     const metros = (o.fin_turno !== null && o.fin_turno !== undefined && o.ini_turno !== null && o.ini_turno !== undefined) ? Number(o.fin_turno) - Number(o.ini_turno) : null;
-    const bitStr = [o.diam, o.trepano_modelo, o.trepano_serial ? 'S/N:' + o.trepano_serial : '', o.boquillas, o.motor_rss].filter(Boolean).join(' · ');
+    const bitStr = [o.diam, o.trepano_modelo, o.trepano_serial ? 'S/N:' + o.trepano_serial : '', o.boquillas, bhaFlecha(o.motor_rss)].filter(Boolean).join(' · ');
     return `<div class="hrow">
       <div class="hrow-top">
         <span class="hrow-date">${fmtDate(o.fecha)}</span>
@@ -1336,7 +1342,7 @@ function openModal(o) {
     <div class="modal-row"><span class="modal-label">Diámetro</span><span class="modal-val">${o.diam || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">Boquillas</span><span class="modal-val">${o.boquillas || '—'}</span></div>
     <div class="modal-row"><span class="modal-label">BHA #</span><span class="modal-val">${o.bha_num || '—'}</span></div>
-    <div class="modal-row"><span class="modal-label">BHA</span><span class="modal-val">${o.motor_rss || '—'}</span></div>
+    <div class="modal-row"><span class="modal-label">BHA</span><span class="modal-val">${bhaFlecha(o.motor_rss) || '—'}</span></div>
     ${o.nota ? `<hr class="modal-sep"><div class="modal-label" style="margin-bottom:6px">Novedad</div><div class="modal-nota">${o.nota.replace(/\n/g,'<br>')}</div>` : ''}
   `;
   document.getElementById('modal-overlay').classList.add('open');
@@ -2428,7 +2434,7 @@ ${land ? `<div class="cuerpo"><div class="col">
     </table></div>
     <div class="card"><h2>${t('Carrera', 'Bit run')}</h2>${tablaCarreraReporte(c, lang)}</div>
   </div>
-  <div class="card"><h2>BHA</h2><div class="bha">${v(c.motor)}</div></div>
+  <div class="card"><h2>BHA</h2><div class="bha">${v(bhaFlecha(c.motor))}</div></div>
   <div class="card nov"><h2>${t('Novedades', 'Daily updates')}</h2><div class="timeline">
       ${notasMostrar.length ? notasMostrar.map(r => `<div class="r"><span class="d">${fmtCorta(r.fecha, lang)}</span><span class="p">${!vacio(r.prof_actual) ? num(r.prof_actual) + ' m' : ''}</span><span class="t"${en ? ' contenteditable="true" spellcheck="true"' : ''}>${esc(r.nota)}</span></div>`).join('') : `<div style="color:var(--muted)">${t('Sin novedades cargadas', 'No updates recorded')}</div>`}
     </div>${notas.length > notasMostrar.length ? `<div class="mas">+${notas.length - notasMostrar.length} ${t('novedades anteriores en', 'earlier updates in')} OPS Diarias</div>` : ''}</div>
@@ -2457,7 +2463,7 @@ ${land ? `<div class="cuerpo"><div class="col">
     </table></div>
     <div class="card"><h2>${t('Carrera', 'Bit run')}</h2>${tablaCarreraReporte(c, lang)}</div>
   </div>
-  <div class="card"><h2>BHA</h2><div class="bha">${v(c.motor)}</div></div>
+  <div class="card"><h2>BHA</h2><div class="bha">${v(bhaFlecha(c.motor))}</div></div>
   <div style="margin-top:-1mm"><h2 style="margin-bottom:1.2mm">${t('Desgaste IADC', 'IADC dull grade')}</h2><div class="iadc">
     ${IADC_CAMPOS.map(f => `<div><div class="h">${f.c}</div><div class="v">${v(rep[f.k])}</div></div>`).join('')}
   </div></div>
